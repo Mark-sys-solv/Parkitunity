@@ -13,6 +13,7 @@ the same thing.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date, timedelta
 from functools import lru_cache
 
@@ -41,17 +42,27 @@ FEATURE_LABELS = {
 }
 
 
-def build_table(history: pd.DataFrame) -> pd.DataFrame:
+def target_column(horizon_min: int) -> str:
+    """Name of the target column for a horizon: ``free_in_1h`` for 60, else e.g. ``free_in_180min``."""
+    return TARGET if horizon_min == FORECAST_HORIZON_MIN else f"free_in_{horizon_min}min"
+
+
+def build_table(history: pd.DataFrame, extra_horizons_min: Iterable[int] = ()) -> pd.DataFrame:
     """Turn raw measurements into one row per garage per 15 minutes, plus the target.
 
     Args:
         history: Output of ``database.load_history`` (columns ``timestamp``,
             ``garage_id``, ``free_spots``, ``capacity``).
+        extra_horizons_min: Further targets to add, e.g. ``[180]`` adds
+            ``free_in_180min`` (free spaces 3 hours later). Used for the
+            extra models for later arrivals.
 
     Returns:
-        DataFrame with ``time``, ``garage``, ``capacity``, ``free`` and
-        ``free_in_1h``. Slots without a measurement are NaN.
+        DataFrame with ``time``, ``garage``, ``capacity``, ``free``,
+        ``free_in_1h`` and one column per extra horizon. Slots without a
+        measurement are NaN.
     """
+    # AI citation: the extra horizons were added with Claude Code (Anthropic) on 2026-11-28.
     parts = []
     for garage, rows in history.groupby("garage_id"):
         # The last measurement in every 15-minute slot. Empty slots stay as NaN rows, so
@@ -64,12 +75,15 @@ def build_table(history: pd.DataFrame) -> pd.DataFrame:
             "free": slots["free_spots"].to_numpy(),
         })
         parts.append(part)
+    horizons = [FORECAST_HORIZON_MIN, *extra_horizons_min]
     if not parts:
-        return pd.DataFrame(columns=["time", "garage", "capacity", "free", TARGET])
+        return pd.DataFrame(columns=["time", "garage", "capacity", "free", *map(target_column, horizons)])
 
     table = pd.concat(parts, ignore_index=True).sort_values(["garage", "time"]).reset_index(drop=True)
-    # Target: free spaces 1 hour later in the same garage.
-    table[TARGET] = table.groupby("garage")["free"].shift(-STEPS_AHEAD)
+    # Target: free spaces 1 hour (or the extra horizon) later in the same garage.
+    # Shifting by rows is exact because the grid has a row for every 15 minutes, even in gaps.
+    for horizon in horizons:
+        table[target_column(horizon)] = table.groupby("garage")["free"].shift(-(horizon // FEATURE_FREQ_MIN))
     return table
 
 

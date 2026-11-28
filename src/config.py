@@ -82,6 +82,11 @@ WALKING_DETOUR_FACTOR: float = 1.3  # streets are longer than the straight line
 
 # --- Machine learning ----------------------------------------------------------
 FORECAST_HORIZON_MIN: int = 60  # the model predicts free spots this many minutes ahead
+# Extra models for later arrivals (minutes ahead, multiples of FEATURE_FREQ_MIN). Between two
+# of them (and between the 1-hour model and the first one) predict_free blends smoothly, so
+# e.g. at 90 min the 1-hour and the 2-hour model count half each. Measured on 5 weeks of real
+# data, models for these horizons beat the "typical week" rule from 2 hours on (see GENAI_LOG.md).
+LONG_HORIZONS_MIN: list[int] = [120, 180, 240, 360]
 FORECAST_CURVE_HOURS: int = 6  # length of the forecast chart
 FORECAST_CURVE_MAX_HOURS: int = 24  # ... if the arrival is later than that
 FEATURE_FREQ_MIN: int = 15  # time grid of the features (history is resampled to 15 min)

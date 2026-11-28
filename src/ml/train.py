@@ -6,6 +6,7 @@ Usage:
     python -m src.ml.train                          # real data (config.DB_PATH)
     python -m src.ml.train --db data/synthetic.db   # development with synthetic data
     python -m src.ml.train --weather --holiday      # optional extra features
+    python -m src.ml.train --long-horizons          # only the 1-hour model (faster)
 
 Steps (the Assignment 11 pattern):
 1. Build the table: one row per garage per 15 minutes, target ``free_in_1h``.
@@ -14,7 +15,9 @@ Steps (the Assignment 11 pattern):
 3. Train several models and compare them on the validation set with the MAE.
 4. Report only the best model, once, on the test set - next to the baseline
    "in 1 hour it will be the same as now".
-5. Save the model with joblib, so the app does not have to train.
+5. Repeat steps 2 to 4 for later arrivals (``LONG_HORIZONS_MIN``, e.g. 2, 3, 4
+   and 6 hours ahead): one extra model per horizon, chosen the same way.
+6. Save the models with joblib, so the app does not have to train.
 """
 
 from __future__ import annotations
@@ -37,7 +40,16 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import RobustScaler
 from sklearn.tree import DecisionTreeRegressor
 
-from src.config import DB_PATH, DOCS_DIR, FORECAST_HORIZON_MIN, MODEL_PATH, SYNTHETIC_DB_PATH, TEST_DAYS, VALIDATION_DAYS
+from src.config import (
+    DB_PATH,
+    DOCS_DIR,
+    FORECAST_HORIZON_MIN,
+    LONG_HORIZONS_MIN,
+    MODEL_PATH,
+    SYNTHETIC_DB_PATH,
+    TEST_DAYS,
+    VALIDATION_DAYS,
+)
 from src.data import database, weather_api
 from src.ml.features import (
     FEATURE_LABELS,
@@ -47,6 +59,7 @@ from src.ml.features import (
     WEATHER_FEATURES,
     add_features,
     build_table,
+    target_column,
 )
 
 logger = logging.getLogger(__name__)
@@ -87,8 +100,12 @@ def feature_columns(use_weather: bool = False, use_holiday: bool = False) -> lis
     return columns
 
 
-def load_dataset(db_path: Path, use_weather: bool = False) -> pd.DataFrame:
-    """Load the history and return the finished table (rows without free or target are dropped)."""
+def load_dataset(db_path: Path, use_weather: bool = False, long_horizons: list[int] | None = None) -> pd.DataFrame:
+    """Load the history and return the finished table (rows without free or target are dropped).
+
+    ``long_horizons`` adds one target column per extra horizon (see ``features.target_column``);
+    those may be NaN near the end of the data.
+    """
     history = database.load_history(db_path=db_path)
     if history.empty:
         raise SystemExit(f"No occupancy data in {db_path}. {_DATA_HINT}")
@@ -101,20 +118,23 @@ def load_dataset(db_path: Path, use_weather: bool = False) -> pd.DataFrame:
         if weather.empty:
             raise SystemExit("Weather data unavailable - run again later or without --weather.")
 
-    table = build_table(history).dropna(subset=["free", TARGET])
+    table = build_table(history, long_horizons or []).dropna(subset=["free", TARGET])
     garages = sorted(table["garage"].unique())
     return add_features(table, garages, weather).reset_index(drop=True)
 
 
 def time_split(
-    data: pd.DataFrame, validation_days: int = VALIDATION_DAYS, test_days: int = TEST_DAYS
+    data: pd.DataFrame,
+    validation_days: int = VALIDATION_DAYS,
+    test_days: int = TEST_DAYS,
+    horizon_min: int = FORECAST_HORIZON_MIN,
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Split by time into train (oldest), validation and test (newest).
 
-    A row also needs its answer (1 hour later) inside its own period, so the
-    last hour before each border is left out.
+    A row also needs its answer (``horizon_min`` later, default 1 hour) inside
+    its own period, so the last ``horizon_min`` before each border is left out.
     """
-    answer_time = data["time"] + pd.Timedelta(minutes=FORECAST_HORIZON_MIN)
+    answer_time = data["time"] + pd.Timedelta(minutes=horizon_min)
     test_start = data["time"].max() - pd.Timedelta(days=test_days)
     validation_start = test_start - pd.Timedelta(days=validation_days)
     train = data[answer_time < validation_start]
@@ -167,6 +187,52 @@ def compare_models(
     return pd.DataFrame(rows).T.sort_values("Validation MAE")
 
 
+def train_long_horizons(
+    data: pd.DataFrame,
+    columns: list[str],
+    horizons: list[int],
+    capacities: dict[str, float],
+    medians: dict[str, float],
+    validation_days: int = VALIDATION_DAYS,
+    test_days: int = TEST_DAYS,
+) -> tuple[dict[int, Any], list[dict[str, Any]]]:
+    """Steps 2 to 4 again for every later arrival: one model per horizon.
+
+    AI citation: written with Claude Code (Anthropic) on 2026-11-28.
+
+    Each horizon gets its own time split (the gap at the borders is as long as
+    the horizon) and its own model comparison on the validation set. Only the
+    best model of each horizon is tested, once. The fill values for missing
+    data are the ones of the 1-hour model (``learn_fill_values``), so the app
+    can build one input row for all models.
+
+    Returns:
+        (best model per horizon, one result row per horizon for the report).
+    """
+    models_by_horizon, results = {}, []
+    for horizon in horizons:
+        target = target_column(horizon)
+        rows = data.dropna(subset=[target])
+        train, validation, test = time_split(rows, validation_days, test_days, horizon_min=horizon)
+        x_train, x_val, x_test = (prepare(part, columns, capacities, medians) for part in (train, validation, test))
+
+        models = make_models()
+        comparison = compare_models(models, x_train, train[target], x_val, validation[target])
+        best_name = comparison.index[0]
+        best = models[best_name]
+        models_by_horizon[horizon] = best
+        results.append({
+            "horizon_min": horizon,
+            "model_name": best_name,
+            "validation_mae": float(comparison["Validation MAE"].iloc[0]),
+            "test_mae": float(mean_absolute_error(test[target], best.predict(x_test))),
+            "baseline_test_mae": float(mean_absolute_error(test[target], test["free"])),
+        })
+        print(f"{horizon} min ahead: {best_name}, test MAE {results[-1]['test_mae']:.2f} "
+              f"(baseline {results[-1]['baseline_test_mae']:.2f})")
+    return models_by_horizon, results
+
+
 def feature_importance(model: Any, x: pd.DataFrame, y: pd.Series) -> pd.Series:
     """How much the MAE grows when the values of one feature are shuffled (biggest first)."""
     sample = x.sample(min(SAMPLE_ROWS, len(x)), random_state=42)
@@ -214,6 +280,25 @@ def save_importance_svg(importance: pd.Series, title: str, subtitle: str, path: 
     path.write_text("\n".join(parts), encoding="utf-8")
 
 
+def _long_horizon_lines(info: dict[str, Any]) -> list[str]:
+    """Report section for the extra models (empty if there are none)."""
+    rows = info.get("long_horizons") or []
+    if not rows:
+        return []
+    return [
+        "## Later arrivals: one extra model per horizon",
+        "",
+        "Chosen on the validation set like the 1-hour model, tested once. Between two horizons "
+        "the app blends the two models (e.g. at 90 min the 1-hour and the 2-hour model count half each).",
+        "",
+        f"| Minutes ahead | Best model | Validation MAE | Test MAE | {BASELINE} (test) |",
+        "|---:|---|---:|---:|---:|",
+        *[f"| {r['horizon_min']} | {r['model_name']} | {r['validation_mae']:.2f} | {r['test_mae']:.2f} "
+          f"| {r['baseline_test_mae']:.2f} |" for r in rows],
+        "",
+    ]
+
+
 def write_report(results: pd.DataFrame, importance: pd.Series, info: dict[str, Any], path: Path) -> None:
     """Write the results as a Markdown report."""
     lines = ["# Occupancy model - evaluation", ""]
@@ -243,6 +328,7 @@ def write_report(results: pd.DataFrame, importance: pd.Series, info: dict[str, A
         "",
         f"The model is off by {info['test_mae']:.1f} spaces on average, the baseline by {info['baseline_test_mae']:.1f}.",
         "",
+        *_long_horizon_lines(info),
         "## Feature importance",
         "",
         "How much larger the MAE gets on the validation set when a feature is shuffled.",
@@ -266,6 +352,10 @@ def main() -> None:
     parser.add_argument("--holiday", action="store_true", help="add public holidays as a feature")
     parser.add_argument("--model-path", type=Path, default=MODEL_PATH)
     parser.add_argument("--docs-dir", type=Path, default=DOCS_DIR)
+    parser.add_argument(
+        "--long-horizons", type=int, nargs="*", default=LONG_HORIZONS_MIN,
+        help=f"extra models for later arrivals, minutes ahead (default {LONG_HORIZONS_MIN}; no value = none)",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -274,7 +364,7 @@ def main() -> None:
         print("⚠️  Training on SYNTHETIC data - results are for development only!\n")
 
     # 1. Table and 2. split by time
-    data = load_dataset(args.db, args.weather)
+    data = load_dataset(args.db, args.weather, args.long_horizons)
     columns = feature_columns(args.weather, args.holiday)
     train, validation, test = time_split(data)
     capacities, medians = learn_fill_values(train, columns)
@@ -319,7 +409,15 @@ def main() -> None:
         "baseline_train_mae": float(mean_absolute_error(y_train, train["free"])),
     }
 
-    # 5. Save the tested model, so the test MAE describes exactly the model in the app
+    # 5. The same for later arrivals: one extra model per horizon
+    long_models = {}
+    if args.long_horizons:
+        print(f"\nExtra models for later arrivals ({', '.join(f'{h} min' for h in args.long_horizons)}):")
+        long_models, info["long_horizons"] = train_long_horizons(
+            data, columns, args.long_horizons, capacities, medians
+        )
+
+    # 6. Save the tested models, so the test MAE describes exactly the models in the app
     bundle = {
         "model": best,
         "features": columns,
@@ -327,6 +425,7 @@ def main() -> None:
         "capacities": capacities,
         "medians": medians,
         "info": info,
+        "long_models": long_models,  # {minutes ahead: model}, used by predict_free for later arrivals
     }
     args.model_path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(bundle, args.model_path, compress=3)

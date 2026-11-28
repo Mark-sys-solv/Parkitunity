@@ -112,8 +112,22 @@ best one is tested, once, next to the baseline "same as now". The tested model i
 to `models/` (git-ignored, training takes about 1 min), the report to `docs/`. `joblib` is installed
 together with scikit-learn.
 
-For arrivals other than 1 hour ahead, `predict_free` uses provisional rules (see the docstring of
-`src/ml/predict.py`); the group still has to decide on this.
+**Later arrivals:** `train.py` also trains one extra model each for 2, 3, 4 and 6 hours ahead
+(`LONG_HORIZONS_MIN` in `src/config.py`), chosen and tested the same way (training then takes a few
+minutes; `--long-horizons` without a value trains only the 1-hour model). `predict_free` uses the
+1-hour model up to 1 hour (line from the live value), blends between two models after that (at 90 min
+the 1-hour and the 2-hour model count half each) and uses the "typical week" after the last model;
+see the docstring of `src/ml/predict.py`.
+
+Two experiments (nothing is saved, safe to run):
+
+```bash
+python -m src.ml.compare_horizons          # which model is best for 15 min, 1 h, 3 h, 6 h? (validation)
+python -m src.ml.evaluate_forecast_rule    # how accurate is predict_free for 15 min ... 6 h, with and without the extra models?
+```
+
+With 5 weeks of real data (add `--validation-days 7 --test-days 7`), the extra models make forecasts
+2 to 6 hours ahead about 10–20% more accurate than the 1-hour model + typical week alone.
 
 ## Data sources
 
@@ -171,7 +185,7 @@ docs/                   Documentation, reports
 
 | Function | Module | Returns |
 |---|---|---|
-| `predict_free(garage_id, timestamps) -> array` | `src/ml/predict.py` | Predicted free spots, the only source of forecasts (model for 1 h ahead, line from now until then, typical week beyond) |
+| `predict_free(garage_id, timestamps) -> array` | `src/ml/predict.py` | Predicted free spots, the only source of forecasts (line from now to the 1-h model, blend of the 2/3/4/6-h models after that, typical week beyond) |
 | `forecast_curve(garage_id) -> DataFrame` | `src/ml/predict.py` | `timestamp`, `free_pred` for the next 6 h in 15-min steps (via `predict_free`) |
 | `build_table(history) -> DataFrame` | `src/ml/features.py` | One row per garage per 15 min, with target `free_in_1h` |
 | `add_features(table, garages) -> DataFrame` | `src/ml/features.py` | Adds the features (shared by training and prediction) |

@@ -67,8 +67,12 @@ def test_predictions_are_ints_within_capacity(use_trained, minutes: int) -> None
     assert 0 <= value <= CAPACITY
 
 
-def _fixed_model(monkeypatch: pytest.MonkeyPatch, value: float) -> None:
-    """Replace the model by one that always predicts ``value``."""
+def _fixed_model(monkeypatch: pytest.MonkeyPatch, value: float, later: dict[int, float] | None = None) -> None:
+    """Replace the 1-hour model by one that always predicts ``value``.
+
+    The extra models for later arrivals predict ``value`` too, unless ``later``
+    gives other values ({minutes ahead: value}).
+    """
     bundle = dict(predict.load_model())
 
     class FixedModel:
@@ -78,7 +82,19 @@ def _fixed_model(monkeypatch: pytest.MonkeyPatch, value: float) -> None:
             return np.array([value])
 
     bundle["model"] = FixedModel()
+    later = later if later is not None else dict.fromkeys(bundle["long_models"], value)
+    bundle["long_models"] = {minutes: _Constant(v) for minutes, v in later.items()}
     monkeypatch.setattr(predict, "load_model", lambda path=None: bundle)
+
+
+class _Constant:
+    """A fake model that always predicts the same number."""
+
+    def __init__(self, value: float) -> None:
+        self.value = value
+
+    def predict(self, x):
+        return np.array([self.value] * len(x))
 
 
 def _fake_measurement(monkeypatch: pytest.MonkeyPatch, free: float, minutes_old: int = 0) -> pd.Timestamp:
@@ -205,3 +221,40 @@ def test_model_is_cached_and_reloaded_after_retraining(use_trained) -> None:
     stat = model_path.stat()
     os.utime(model_path, (stat.st_atime, stat.st_mtime + 10))  # simulate a newly trained file
     assert predict.load_model() is not first
+
+
+# AI citation: the tests below were written with Claude Code (Anthropic) on 2026-11-28.
+def test_training_saves_extra_models_for_later_arrivals(use_trained) -> None:
+    from src.config import LONG_HORIZONS_MIN
+
+    bundle = predict.load_model()
+    assert sorted(bundle["long_models"]) == LONG_HORIZONS_MIN
+    assert [row["horizon_min"] for row in bundle["info"]["long_horizons"]] == LONG_HORIZONS_MIN
+
+
+def test_between_two_models_the_forecast_is_blended(use_trained, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fixed_model(monkeypatch, 40.0, later={120: 80.0, 180: 50.0})
+    now = _fake_measurement(monkeypatch, 100.0)
+    monkeypatch.setattr(predict, "_typical_value", lambda history, when: 100.0)  # a flat typical week
+    minutes = [60, 90, 120, 150, 180]
+    values = predict.predict_free(GARAGE, [now + pd.Timedelta(minutes=m) for m in minutes])
+    # Exactly the model at 1 h, 2 h and 3 h; half of each in between (e.g. 90 min: 40 and 80 -> 60).
+    assert list(values) == [40, 60, 80, 65, 50]
+
+
+def test_blending_follows_the_shape_of_the_typical_week(use_trained, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fixed_model(monkeypatch, 40.0, later={120: 80.0})
+    now = _fake_measurement(monkeypatch, 100.0)
+    # Typical week: 100 free at 1 h and 2 h, but a dip to 70 at 90 min.
+    monkeypatch.setattr(predict, "_typical_value",
+                        lambda history, when: 70.0 if when == now + pd.Timedelta(minutes=90) else 100.0)
+    # Difference from normal: -60 at 1 h, -20 at 2 h -> -40 at 90 min, so 70 - 40 = 30.
+    assert predict.predict_free(GARAGE, now + pd.Timedelta(minutes=90))[0] == 30
+
+
+def test_old_model_file_without_extra_models_still_works(use_trained, monkeypatch: pytest.MonkeyPatch) -> None:
+    bundle = dict(predict.load_model())
+    del bundle["long_models"]  # a model.pkl trained before the extra models existed
+    monkeypatch.setattr(predict, "load_model", lambda path=None: bundle)
+    value = predict.predict_free(GARAGE, datetime.now() + timedelta(hours=3))[0]
+    assert 0 <= value <= CAPACITY

@@ -83,3 +83,16 @@ def test_zurich_holidays_include_berchtoldstag() -> None:
     assert date(2027, 1, 2) in days  # Berchtoldstag (added manually)
     assert date(2027, 8, 1) in days  # national day
     assert date(2027, 3, 26) in days  # Good Friday
+
+
+# AI citation: written with Claude Code (Anthropic) on 2026-11-28.
+def test_build_table_adds_targets_for_later_arrivals() -> None:
+    from src.ml.features import build_table, target_column
+
+    times = pd.date_range("2026-11-20 08:00", periods=20, freq="15min", tz="UTC")
+    history = pd.DataFrame({"timestamp": times, "garage_id": "g", "free_spots": range(20), "capacity": 100})
+    table = build_table(history, [120])
+    assert target_column(60) == "free_in_1h" and target_column(120) == "free_in_120min"
+    assert table["free_in_1h"].iloc[0] == 4  # 4 rows of 15 minutes later
+    assert table["free_in_120min"].iloc[0] == 8  # 8 rows later
+    assert table["free_in_120min"].iloc[-8:].isna().all()  # no answer yet at the end

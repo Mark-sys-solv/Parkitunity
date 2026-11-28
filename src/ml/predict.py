@@ -1,3 +1,4 @@
+
 # AI citation: this file was written with Claude (Anthropic), following the group's document
 # "Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11).
 """Occupancy prediction: the only place where forecasts are calculated.
