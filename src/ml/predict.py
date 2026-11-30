@@ -1,22 +1,27 @@
-
 # AI citation: this file was written with Claude (Anthropic), following the group's document
 # "Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11).
 """Occupancy prediction: the only place where forecasts are calculated.
 
-The model answers one question: "how many spaces are free in 1 hour?". The app
-needs other arrival times too, so ``predict_free(garage_id, timestamps)`` does this
-(provisional - the group still has to decide how to handle other arrival times):
+The main model answers "how many spaces are free in 1 hour?". Extra models
+answer the same for later arrivals (``LONG_HORIZONS_MIN``: 2, 3, 4 and 6 hours).
+The app needs any arrival time, so ``predict_free(garage_id, timestamps)`` does this:
 
 1. Now: the latest measurement.
 2. Within the next hour: on the straight line from the measurement (now) to the
    model's forecast (in 1 hour). So the forecast always starts exactly at the
    live value, and the correction towards it fades out linearly within 60
    minutes. After exactly 1 hour only the model counts.
-3. Further ahead: the average free spaces at the same weekday and time over the
-   last weeks ("typical week"), corrected by how much the model's forecast
-   differs from normal. This correction fades out (half-life ~1 h).
+3. Between two models (e.g. 1 h and 2 h): the "typical week" (average free
+   spaces at the same weekday and time over the last weeks), corrected by how
+   much the two models differ from normal - blended linearly from the first
+   model's difference to the second's. At 90 min both count half, at exactly
+   2 hours only the 2-hour model counts. (Measured on 5 weeks of real data, this
+   beats step 4 alone clearly from 2 hours on; see ``evaluate_forecast_rule.py``.)
+4. After the last model (or without extra models): the typical week, corrected
+   by the last model's difference from normal. This correction fades out
+   (half-life ~1 h).
 
-The three parts meet in the same points, so the curve has no jumps. (An earlier
+The parts meet in the same points, so the curve has no jumps. (An earlier
 version went BACKWARDS from the model's forecast along the typical week. While
 a garage was filling up, this gave far too many free spaces for the first
 minutes, e.g. 130 measured -> 168 -> 129.)
@@ -118,8 +123,10 @@ def predict_free(garage_id: str, timestamps: datetime | Iterable[datetime]) -> n
         capacity = None
     else:
         now = _now()
-        forecast = _forecast_in_1h(history, garage_id, now)  # the model runs only once for all times
-        values = [_value_at(_to_utc(time), now, history, forecast) for time in times]
+        # The models run only once for all times.
+        forecast = _forecast_in_1h(history, garage_id, now)
+        later = _forecasts_later(history, garage_id, now) if forecast is not None else {}
+        values = [_value_at(_to_utc(time), now, history, forecast, later) for time in times]
         capacity = history["capacity"].iloc[-1]
 
     # Limit to [0, capacity] and round. The live capacity is the most recent one.
@@ -150,11 +157,13 @@ def _value_at(
     now: pd.Timestamp,
     history: pd.DataFrame,
     forecast: tuple[float, float] | None,
+    later: dict[int, float] | None = None,
 ) -> float:
     """Unlimited estimate for one time, see the steps in the module docstring.
 
     Args:
         forecast: Output of ``_forecast_in_1h``.
+        later: Output of ``_forecasts_later`` (minutes ahead -> forecast), may be empty.
     """
     # A time in the past (a few minutes ago still counts as now): simply what was measured then.
     if target < now - NOW_TOLERANCE:
@@ -168,11 +177,16 @@ def _value_at(
         share = max(0.0, (target - now) / HORIZON)  # 0 = now, 1 = in 1 hour
         if share <= 1:
             return free_now + share * (free_in_1h - free_now)
-        anchor_time, anchor = now + HORIZON, free_in_1h
+        # Step 3: between two models. AI citation: added with Claude Code (Anthropic) on 2026-11-28.
+        anchors = [(HORIZON, free_in_1h)] + sorted((pd.Timedelta(minutes=m), v) for m, v in (later or {}).items())
+        for (ahead_a, value_a), (ahead_b, value_b) in zip(anchors, anchors[1:]):
+            if target - now <= ahead_b:
+                return _between_models(history, target, now + ahead_a, value_a, now + ahead_b, value_b)
+        anchor_time, anchor = now + anchors[-1][0], anchors[-1][1]
     else:  # no model or no fresh value: the latest measurement is the best we have
         anchor_time, anchor = history["timestamp"].iloc[-1], float(history["free_spots"].iloc[-1])
 
-    # Step 3: typical week + fading difference between the anchor and normal.
+    # Step 4: typical week + fading difference between the anchor (last model) and normal.
     typical, typical_at_anchor = _typical_value(history, target), _typical_value(history, anchor_time)
     if typical is None:
         return anchor
@@ -182,12 +196,38 @@ def _value_at(
     return typical + (anchor - typical_at_anchor) * math.exp(-minutes_ahead / DEVIATION_DECAY_MIN)
 
 
-def _forecast_in_1h(
-    history: pd.DataFrame, garage_id: str, now: pd.Timestamp
-) -> tuple[float, float] | None:
-    """Ask the model: (free spaces now, predicted free spaces in 1 hour).
+def _between_models(
+    history: pd.DataFrame,
+    target: pd.Timestamp,
+    time_a: pd.Timestamp,
+    value_a: float,
+    time_b: pd.Timestamp,
+    value_b: float,
+) -> float:
+    """Step 3: estimate between two model forecasts (``time_a`` < ``target`` <= ``time_b``).
 
-    A measurement of the last 30 minutes counts as "now".
+    AI citation: written with Claude Code (Anthropic) on 2026-11-28.
+
+    The typical week gives the shape of the day, the two models say how much
+    today differs from it. That difference is blended linearly from the first
+    model to the second, so the curve meets both forecasts exactly.
+    """
+    share = (target - time_a) / (time_b - time_a)  # 0 = first model, 1 = second model
+    typical = _typical_value(history, target)
+    typical_a, typical_b = _typical_value(history, time_a), _typical_value(history, time_b)
+    if typical is None or typical_a is None or typical_b is None:
+        return value_a + share * (value_b - value_a)  # no typical week: straight line between the models
+    difference_a, difference_b = value_a - typical_a, value_b - typical_b
+    return typical + difference_a + share * (difference_b - difference_a)
+
+
+def _model_input(
+    history: pd.DataFrame, garage_id: str, now: pd.Timestamp
+) -> tuple[dict[str, Any], pd.Series, pd.DataFrame] | None:
+    """The model bundle, the latest measurement and the input row (X) for the models.
+
+    A measurement of the last 30 minutes counts as "now". All models (1 hour and
+    later) get the same input row.
 
     ``None`` without a model, for a garage the model does not know, or if the
     latest measurement is too old.
@@ -218,7 +258,33 @@ def _forecast_in_1h(
     x = row[bundle["features"]].astype(float)
     x["capacity"] = x["capacity"].fillna(bundle["capacities"].get(garage_id))
     x = x.fillna(bundle["medians"])
+    return bundle, latest, x
+
+
+def _forecast_in_1h(
+    history: pd.DataFrame, garage_id: str, now: pd.Timestamp
+) -> tuple[float, float] | None:
+    """Ask the model: (free spaces now, predicted free spaces in 1 hour).
+
+    ``None`` if there is no usable model input (see ``_model_input``).
+    """
+    model_input = _model_input(history, garage_id, now)
+    if model_input is None:
+        return None
+    bundle, latest, x = model_input
     return float(latest["free_spots"]), float(bundle["model"].predict(x)[0])
+
+
+def _forecasts_later(history: pd.DataFrame, garage_id: str, now: pd.Timestamp) -> dict[int, float]:
+    """Ask the extra models for later arrivals: {minutes ahead: predicted free spaces}.
+
+    Empty for an older model file without extra models, or without usable input.
+    """
+    model_input = _model_input(history, garage_id, now)
+    if model_input is None:
+        return {}
+    bundle, _, x = model_input
+    return {minutes: float(model.predict(x)[0]) for minutes, model in bundle.get("long_models", {}).items()}
 
 
 def _typical_value(history: pd.DataFrame, when: pd.Timestamp) -> float | None:
