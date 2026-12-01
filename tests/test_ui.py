@@ -25,6 +25,7 @@ from src.ui.map_view import (
     map_data,
 )
 from src.ui.navigation import google_maps_url
+from src.ui.styles import CSS
 
 ARRIVAL = datetime(2026, 11, 22, 14, 30, tzinfo=backend.TZ)
 DEST = Location(47.3697, 8.5391, "Paradeplatz")
@@ -276,3 +277,9 @@ def test_app_shows_the_same_forecast_everywhere(offline_app: AppTest) -> None:
     # Example garages have no live measurement.
     assert any("–" in m.value and "Freie Plätze aktuell" in m.value for m in at.main.markdown)
     assert not any("Aktuell gemessen" in m.value for m in at.main.markdown)
+
+
+def test_css_has_no_tag_like_text() -> None:
+    """st.html deletes the whole style block if its text contains "<" + letter (e.g. "<key>" in a comment)."""
+    inner = CSS.strip().removeprefix("<style>").removesuffix("</style>")
+    assert "<" not in inner

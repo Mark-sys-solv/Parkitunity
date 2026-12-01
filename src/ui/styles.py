@@ -6,12 +6,15 @@ from __future__ import annotations
 import streamlit as st
 
 from src.ui import backend
+from src.ui.map_view import MAP_HEIGHT_PHONE_PX, MAP_KEY
 
 # Text colours of the free spots; readable on the light and the dark theme.
 GREEN, ORANGE, RED = "#16a34a", "#d97706", "#dc2626"
 BLUE = "#2a78d6"  # measurements and forecast in the chart
 
 # Streamlit adds the class "st-key-<key>" to containers, so the cards can be found by key.
+# Careful: never write "<" followed by a letter inside the CSS (not even in a comment). st.html
+# runs the HTML through a safety filter (DOMPurify) that then deletes the whole style block.
 CSS = f"""
 <style>
 [class*="st-key-garage_card_"] {{
@@ -63,7 +66,28 @@ CSS = f"""
     flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: {GREEN}; color: #ffffff;
     display: flex; align-items: center; justify-content: center; font-size: 1rem; font-weight: 700;
 }}
-@media (max-width: 640px) {{ .pk-number {{ font-size: 1.15rem; }} }}
+/* Rows of key numbers stay side by side on phones (Streamlit stacks columns below 640 px). */
+[class*="st-key-mode_card_"] [data-testid="stHorizontalBlock"],
+.st-key-mode_savings [data-testid="stHorizontalBlock"] {{ flex-wrap: nowrap; }}
+[class*="st-key-mode_card_"] [data-testid="stColumn"],
+.st-key-mode_savings [data-testid="stColumn"] {{ min-width: 0; }}
+/* Title + pill and the legend may wrap instead of overflowing on narrow screens. */
+.pk-forecast-head, .pk-legend {{ flex-wrap: wrap; }}
+.pk-legend {{ column-gap: 1.5rem; row-gap: 0.25rem; }}
+/* Phones: less empty space around the page and inside the cards, smaller numbers.
+   AI citation: phone layout written with an AI coding assistant on 2026-12-01. */
+@media (max-width: 640px) {{
+    [data-testid="stMainBlockContainer"] {{ padding: 3.5rem 0.9rem 2rem; }}
+    h1 {{ font-size: 1.9rem; }}
+    [class*="st-key-garage_card_"], [class*="st-key-mode_card_"] {{ padding: 0.9rem 1rem; }}
+    .pk-number {{ font-size: 1.15rem; }}
+    .pk-muted {{ font-size: 0.8rem; }}
+    .pk-rank {{ width: 2rem; height: 2rem; }}
+    .pk-head {{ gap: 0.6rem; }}
+    /* The map fills its outer box (Streamlit gives that box the class "st-key-" + widget key and the fixed
+       height of st.pydeck_chart), so making the box shorter makes the map shorter. */
+    .st-key-{MAP_KEY} {{ height: {MAP_HEIGHT_PHONE_PX}px !important; }}
+}}
 </style>
 """
 

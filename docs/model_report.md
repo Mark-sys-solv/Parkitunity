@@ -7,7 +7,7 @@
   - Train: 2025-11-22 to 2026-10-25, 833,064 rows
   - Validation: 2026-10-25 to 2026-11-08, 49,580 rows
   - Test: 2026-11-08 to 2026-11-22, 46,309 rows
-- Trained: 2026-11-25T15:08:24+00:00
+- Trained: 2026-11-30T15:43:14+00:00
 
 ## Comparison on the validation set (MAE in spaces, lower is better)
 
@@ -32,6 +32,17 @@
 | Baseline: same as now | 9.98 |
 
 The model is off by 7.2 spaces on average, the baseline by 10.0.
+
+## Later arrivals: one extra model per horizon
+
+Chosen on the validation set like the 1-hour model, tested once. Between two horizons the app blends the two models (e.g. at 90 min the 1-hour and the 2-hour model count half each).
+
+| Minutes ahead | Best model | Validation MAE | Test MAE | Baseline: same as now (test) |
+|---:|---|---:|---:|---:|
+| 120 | k-NN (k=20) | 11.64 | 10.26 | 18.41 |
+| 180 | k-NN (k=20) | 14.25 | 12.18 | 25.95 |
+| 240 | k-NN (k=20) | 15.80 | 13.36 | 32.54 |
+| 360 | k-NN (k=20) | 17.29 | 14.73 | 43.94 |
 
 ## Feature importance
 

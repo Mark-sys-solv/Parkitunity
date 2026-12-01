@@ -24,7 +24,9 @@ from src.ui.priority import render_priority
 from src.ui.sidebar import render_sidebar
 from src.ui.styles import inject_styles
 
-st.set_page_config(page_title="Parkitunity", page_icon="🅿️", layout="wide")
+# "auto": the sidebar starts open on wide screens (PC) and closed on screens up to 768 px (phones).
+# Streamlit remembers in the browser if the user opened or closed it by hand; that choice wins.
+st.set_page_config(page_title="Parkitunity", page_icon="🅿️", layout="wide", initial_sidebar_state="auto")
 inject_styles()
 
 inputs = render_sidebar()
@@ -40,7 +42,8 @@ if model and model["data_source"] == "synthetic":
 # --- Inputs (start point and destination are geocoded in the sidebar) --------------
 origin, destination = inputs["origin"], inputs["destination"]
 if destination is None:
-    st.info("Gib in der Seitenleiste ein Ziel ein, das gefunden wird – dann erscheint die Empfehlung.", icon="📍")
+    st.info("Gib in der Seitenleiste ein Ziel ein, das gefunden wird – dann erscheint die Empfehlung. "
+            "Auf dem Handy öffnest du die Seitenleiste oben links.", icon="📍")
 
 priority = render_priority()
 

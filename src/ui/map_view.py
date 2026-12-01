@@ -35,7 +35,8 @@ DESTINATION_MARKER = [(DESTINATION_COLOR, 10), (RING_COLOR, 7), (DESTINATION_COL
 
 # Used to choose a zoom level at which all dots fit on the map.
 MAP_HEIGHT_PX = 500  # height of the map
-MAP_WIDTH_PX = 600  # the real width depends on the screen – a careful guess
+MAP_HEIGHT_PHONE_PX = 340  # shorter on phones (CSS in styles.py), so the page can still be scrolled past it
+MAP_WIDTH_PX = 360  # the real width depends on the screen; a phone is about this wide, so the dots fit there too
 MARGIN_PX = 30  # free space around the outermost dots
 EARTH_CIRCUMFERENCE_M = 40_075_016
 METRES_PER_DEGREE = 111_320  # length of one degree of latitude
@@ -126,7 +127,8 @@ def fit_zoom(data: pd.DataFrame) -> float:
     height_m = (data["lat"].max() - data["lat"].min()) * METRES_PER_DEGREE
     width_m = (data["lon"].max() - data["lon"].min()) * METRES_PER_DEGREE * math.cos(math.radians(lat))
     # Metres per pixel we need so that everything fits (at least 1, for a single dot).
-    needed = max(height_m / (MAP_HEIGHT_PX - 2 * MARGIN_PX), width_m / (MAP_WIDTH_PX - 2 * MARGIN_PX), 1.0)
+    # The phone height is used, so the dots fit on the shorter phone map as well.
+    needed = max(height_m / (MAP_HEIGHT_PHONE_PX - 2 * MARGIN_PX), width_m / (MAP_WIDTH_PX - 2 * MARGIN_PX), 1.0)
     zoom = math.log2(metres_per_pixel(0, lat) / needed)
     return round(min(max(zoom, MIN_ZOOM), MAX_ZOOM), 1)
 

@@ -76,3 +76,15 @@
 **Was wir selbst angepasst haben**
 - Idee von Loïc: für spätere Ankunftszeiten ab ca. 90 min andere Modelle verwenden.
 - _(bitte ergänzen)_
+
+## 01.12.2026 – Branch long-horizon-forecast geprüft, neu trainiert, App fürs Handy
+
+**Was das KI-Tool gemacht hat**
+- Branch `long-horizon-forecast` ausgecheckt. 2 Tests schlugen fehl, weil der `predict.py`-Teil fehlte; Commit 36c8ae2 von `main` lokal per Cherry-Pick übernommen → 186 Tests bestanden.
+- Neu trainiert auf der ganzen Datenbank (12 Monate, Test 08.–22.11.2026): 1-h-Modell k-NN (k=20), Test-MAE 7.24 (Baseline 9.98). Zusatzmodelle (alle k-NN, k=20): 2 h 10.26, 3 h 12.18, 4 h 13.36, 6 h 14.73 Plätze daneben.
+- `evaluate_forecast_rule.py` (Validierung): App mit Zusatzmodellen vs. alte Regel: 2 h 15.13 → 12.97, 3 h 18.88 → 15.63, 4 h 20.08 → 17.40, 6 h 21.10 → 19.27. Bis 1 h gleich.
+- Handy-Ansicht: weniger Abstände, Zahlenreihen bleiben nebeneinander, Karte auf dem Handy 340 px hoch, Zoom passt auf schmale Bildschirme, Hinweis auf die Seitenleiste (`styles.py`, `map_view.py`, `app.py`).
+- Fehler behoben: ein CSS-Kommentar enthielt `<key>`; der Sicherheitsfilter von `st.html` (DOMPurify) hat deshalb das ganze CSS gelöscht und die App sah unformatiert aus. Neuer Test `test_css_has_no_tag_like_text`.
+
+**Was wir selbst angepasst haben**
+- _(bitte ergänzen – z. B. Kontrolle auf dem eigenen Handy)_
