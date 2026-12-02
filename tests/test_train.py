@@ -52,7 +52,7 @@ def test_at_least_five_kinds_of_models() -> None:
 
 def test_feature_columns() -> None:
     assert train.feature_columns() == FEATURES == ["free", "hour", "weekday", "garage_id", "capacity"]
-    assert train.feature_columns(use_weather=True, use_holiday=True)[5:] == ["temperature_c", "rain_mm", "is_holiday"]
+    assert train.feature_columns(use_holiday=True)[5:] == ["is_holiday"]
 
 
 def test_missing_capacity_is_learned_from_training_data_only(dataset: pd.DataFrame) -> None:
@@ -93,16 +93,6 @@ def test_main_saves_model_plot_and_report(
     assert svg.startswith("<svg") and svg.count("<rect") == 1 + len(FEATURES)
     report = (docs / "model_report.md").read_text()
     assert "SYNTHETIC" in report and train.BASELINE in report
-
-
-def test_weather_features_are_added(synthetic_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_weather(start, end, location=None):
-        hours = pd.date_range(pd.Timestamp(start).floor("h"), end, freq="h")
-        return pd.DataFrame({"time": hours, "temperature_c": 5.0, "precipitation_mm": 0.2})
-
-    monkeypatch.setattr(train.weather_api, "get_hourly_weather", fake_weather)
-    data = train.load_dataset(synthetic_db, use_weather=True)
-    assert data["rain_mm"].notna().mean() > 0.99
 
 
 def test_too_little_data_gives_a_helpful_error(tmp_path: Path) -> None:

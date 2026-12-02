@@ -4,8 +4,6 @@
 Only shows ``st.session_state["ranking"]``; nothing is calculated again.
 """
 
-from __future__ import annotations
-
 import html
 
 import pandas as pd
@@ -17,7 +15,7 @@ from src.ui import backend
 from src.ui.styles import free_color_class
 
 # Priority -> subtitle of the garage on rank 1.
-PRIORITY_TITLES: dict[str, str] = {
+PRIORITY_TITLES = {
     "fastest": "Schnellste Option",
     "cheapest": "Günstigste Option",
     "most_spots": "Meiste freie Plätze",
@@ -39,7 +37,7 @@ def card_labels(top: pd.DataFrame, priority: str) -> list[str]:
         "cheapest": top["price_per_hour"],
         "most_spots": -top["free_at_arrival"],
     }
-    labels: list[str] = []
+    labels = []
     for position in range(len(top)):
         if position == 0:
             labels.append(PRIORITY_TITLES[priority])
@@ -101,7 +99,10 @@ def render_garage_card(row: dict, label: str) -> None:
             render_number(f"{int(row['walk_min'])} Min.", "Fussweg")
         with price:
             known = not pd.isna(row["price_per_hour"])
-            render_number(f"CHF {row['price_per_hour']:.2f}" if known else "–", "Pro Stunde")
+            if known:
+                render_number(f"CHF {row['price_per_hour']:.2f}", "Pro Stunde")
+            else:
+                render_number("–", "Pro Stunde")
 
 
 def render_garage_cards() -> None:
@@ -113,8 +114,14 @@ def render_garage_cards() -> None:
                 icon=":material/info:")
         return
     top = ranking.head(config.CARDS_SHOWN)
-    if any(parking_api.is_dummy(garage_id) for garage_id in top["garage_id"]):
+    uses_dummy_data = False
+    for garage_id in top["garage_id"]:
+        if parking_api.is_dummy(garage_id):
+            uses_dummy_data = True
+    if uses_dummy_data:
         st.warning("Die Live-Daten der Parkhäuser sind gerade nicht erreichbar. Du siehst Beispielwerte, keine echten Zahlen.",
                    icon=":material/cloud_off:")
-    for row, label in zip(top.to_dict("records"), card_labels(top, st.session_state["priority"])):
-        render_garage_card(row, label)
+    rows = top.to_dict("records")  # a list with one dict per garage
+    labels = card_labels(top, st.session_state["priority"])
+    for i in range(len(rows)):
+        render_garage_card(rows[i], labels[i])

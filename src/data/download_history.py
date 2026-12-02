@@ -33,8 +33,6 @@ How the API works (https://opendatazurich.github.io/parkendd-api, tested Nov 202
 - Data is available from March 2021 on, with a gap from 18 July to 18 October 2026.
 """
 
-from __future__ import annotations
-
 import argparse
 import logging
 import time
@@ -75,16 +73,14 @@ def fetch_garage_list() -> pd.DataFrame:
         raise SystemExit(f"Could not load the list of garages from {PARKENDD_URL} – try again later.")
     rows = []
     for lot in data["lots"]:
-        coords = lot.get("coords") or {}
-        rows.append(
-            {
-                "id": lot["id"],
-                "name": lot.get("name") or lot["id"],
-                "lat": coords.get("lat"),
-                "lon": coords.get("lng"),
-                "total": lot.get("total") or None,  # 0 means "unknown"
-            }
-        )
+        coords = lot.get("coords") or {}  # "or {}": no coordinates = empty dict
+        rows.append({
+            "id": lot["id"],
+            "name": lot.get("name") or lot["id"],
+            "lat": coords.get("lat"),
+            "lon": coords.get("lng"),
+            "total": lot.get("total") or None,  # 0 means "unknown"
+        })
     garages = pd.DataFrame(rows, columns=["id", "name", "lat", "lon", "total"])
     garages["total"] = garages["total"].astype("Int64")  # whole numbers, empty if unknown
     return garages
@@ -109,13 +105,15 @@ def fetch_timespan(garage_id: str, start: datetime, end: datetime, pause_s: floa
         ``None`` if the API failed (the error is logged by ``get_json``).
     """
     url = f"{PARKENDD_URL}/{garage_id}/timespan"
-    rows: list[dict] = []
+    rows = []
     cursor = start
     while cursor < end:
         params = {"version": "1.1", "from": cursor.strftime(API_TIME_FORMAT), "to": end.strftime(API_TIME_FORMAT)}
         data = get_json(url, params=params, timeout=TIMEOUT_S, retries=2)
         if not isinstance(data, dict):
-            return rows or None  # keep what we already have
+            if rows:
+                return rows  # keep what we already have
+            return None
         batch = data.get("data") or []
         rows.extend(batch)
         if len(batch) < ROW_LIMIT:
@@ -151,8 +149,8 @@ def download_garage(garage_id: str, start: datetime, end: datetime, pause_s: flo
     Raises:
         ApiUnavailable: if MAX_FAILURES_IN_A_ROW weeks in a row failed.
     """
-    records: list[dict] = []
-    failed_weeks: list[str] = []
+    records = []
+    failed_weeks = []
     failures_in_a_row = 0
     for chunk_start, chunk_end in week_chunks(start, end):
         rows = fetch_timespan(garage_id, chunk_start, chunk_end, pause_s)
@@ -164,7 +162,8 @@ def download_garage(garage_id: str, start: datetime, end: datetime, pause_s: flo
             rows = []
         else:
             failures_in_a_row = 0
-        records.extend({"timestamp": r["timestamp"], "garage_id": garage_id, "free": r["free"]} for r in rows)
+        for row in rows:
+            records.append({"timestamp": row["timestamp"], "garage_id": garage_id, "free": row["free"]})
         time.sleep(pause_s)
     return pd.DataFrame(records, columns=RAW_COLUMNS), failed_weeks
 
@@ -194,8 +193,9 @@ def download(garages: pd.DataFrame, start: datetime, end: datetime, folder: Path
     Returns:
         Failed requests as text, e.g. ["zuerichparkhausaccu 2026-03-02"].
     """
-    failed: list[str] = []
+    failed = []
     try:
+        # itertuples(): one row at a time, e.g. garage.id and garage.name; number counts 1, 2, 3, ...
         for number, garage in enumerate(garages.itertuples(), start=1):
             progress = f"[{number}/{len(garages)}] {garage.name}"
             path = part_file(garage.id, folder)
@@ -204,7 +204,8 @@ def download(garages: pd.DataFrame, start: datetime, end: datetime, folder: Path
                 continue
             part, failed_weeks = download_garage(garage.id, start, end, pause_s)
             if failed_weeks:
-                failed.extend(f"{garage.id} {week}" for week in failed_weeks)
+                for week in failed_weeks:
+                    failed.append(f"{garage.id} {week}")
                 logger.warning("%s: %d week(s) failed – not saved, run again to retry", progress, len(failed_weeks))
                 continue
             save_part(part, path)
@@ -226,8 +227,8 @@ def merge_parts(garage_ids: list[str], start: datetime, end: datetime, folder: P
         (raw measurements with columns timestamp [UTC string], garage_id, free,
         ids of garages that have no file yet)
     """
-    parts: list[pd.DataFrame] = []
-    missing: list[str] = []
+    parts = []
+    missing = []
     for garage_id in garage_ids:
         path = part_file(garage_id, folder)
         if not path.exists():
@@ -262,9 +263,14 @@ def save_csv(history: pd.DataFrame, garages: pd.DataFrame, history_path: Path, g
     history_path.parent.mkdir(parents=True, exist_ok=True)
     garages_path.parent.mkdir(parents=True, exist_ok=True)
     out = history.copy()
-    out["timestamp"] = out["timestamp"].map(lambda t: t.isoformat())
+    out["timestamp"] = out["timestamp"].map(_to_iso)
     out.to_csv(history_path, index=False)
     garages.to_csv(garages_path, index=False)
+
+
+def _to_iso(timestamp) -> str:
+    """A timestamp as text, e.g. 2026-11-22T13:10:00+01:00."""
+    return timestamp.isoformat()
 
 
 def import_into_db(history: pd.DataFrame, db_path: Path, batch_size: int = 100_000) -> int:
@@ -278,6 +284,7 @@ def import_into_db(history: pd.DataFrame, db_path: Path, batch_size: int = 100_0
         return 0
     table = history.rename(columns={"free": "free_spots", "total": "capacity"})
     table = table[["timestamp", "garage_id", "free_spots", "capacity"]].astype({"capacity": object})
+    # Missing capacities must be None for the database (pandas would write <NA>).
     table["capacity"] = table["capacity"].where(table["capacity"].notna(), None)
     inserted = 0
     for first in range(0, len(table), batch_size):  # in batches to keep memory use low
@@ -300,25 +307,26 @@ def find_gaps(history: pd.DataFrame, gap_hours: float = GAP_HOURS) -> pd.DataFra
         if long_pauses.empty:
             continue
         longest = long_pauses.idxmax()  # position of the first measurement after the longest gap
-        rows.append(
-            {
-                "garage_name": group["garage_name"].iloc[0],
-                "gaps": len(long_pauses),
-                "longest_gap_days": round(long_pauses.max() / pd.Timedelta(days=1), 1),
-                "longest_gap_from": times[longest - 1],  # last measurement before the gap
-            }
-        )
+        rows.append({
+            "garage_name": group["garage_name"].iloc[0],
+            "gaps": len(long_pauses),
+            "longest_gap_days": round(long_pauses.max() / pd.Timedelta(days=1), 1),
+            "longest_gap_from": times[longest - 1],  # last measurement before the gap
+        })
     return pd.DataFrame(rows, columns=["garage_name", "gaps", "longest_gap_days", "longest_gap_from"])
 
 
-def print_summary(history: pd.DataFrame, garages: pd.DataFrame, failed: list[str], missing: list[str] = ()) -> None:
+def print_summary(history: pd.DataFrame, garages: pd.DataFrame, failed: list[str], missing: list[str] | None = None) -> None:
     """Short report at the end of the download.
 
     ``missing`` are the ids of garages that have not been downloaded yet.
     """
     with_data = history["garage_id"].nunique()
     names = garages.set_index("id")["name"]
-    missing_names = sorted(names[garage_id] for garage_id in missing)
+    missing_names = []
+    for garage_id in missing or []:
+        missing_names.append(names[garage_id])
+    missing_names.sort()
     print("\n=== Summary ===")
     print(f"Garages:  {with_data} with data (of {len(garages)} in the list)")
     if not history.empty:
@@ -326,6 +334,7 @@ def print_summary(history: pd.DataFrame, garages: pd.DataFrame, failed: list[str
     print(f"Rows:     {len(history):,}")
     if missing_names:
         print(f"Missing:  {', '.join(missing_names)} – not downloaded yet, run again to continue")
+    # Set difference: all garages, minus the ones with data, minus the ones not downloaded yet.
     without = sorted(set(garages["name"]) - set(history["garage_name"]) - set(missing_names))
     if without:
         print(f"No data:  {', '.join(without)}")
@@ -358,18 +367,28 @@ def main() -> None:
 
     # Default end: today 00:00 UTC – stays the same all day, so the cache can be reused.
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    end = args.end + timedelta(days=1) if args.end else today
-    start = args.start or end - timedelta(days=DEFAULT_DAYS)
+    if args.end:
+        end = args.end + timedelta(days=1)  # --end is inclusive
+    else:
+        end = today
+    if args.start:
+        start = args.start
+    else:
+        start = end - timedelta(days=DEFAULT_DAYS)
     if start >= end:
         raise SystemExit("--start must be before --end")
 
     all_garages = fetch_garage_list()  # garages.csv always lists every garage
-    garages = all_garages[all_garages["id"].isin(args.garage)] if args.garage else all_garages
+    if args.garage:
+        garages = all_garages[all_garages["id"].isin(args.garage)]
+    else:
+        garages = all_garages
     print(f"Downloading {len(garages)} garages from {start:%Y-%m-%d} to {end:%Y-%m-%d} "
           f"({len(week_chunks(start, end))} weeks each) …")
 
     # The API works with UTC times without a time zone.
-    api_start, api_end = start.replace(tzinfo=None), end.replace(tzinfo=None)
+    api_start = start.replace(tzinfo=None)
+    api_end = end.replace(tzinfo=None)
     failed = download(garages, api_start, api_end, PARTS_DIR, args.pause)  # one file per garage
 
     # Merge the files of all finished garages into one table.

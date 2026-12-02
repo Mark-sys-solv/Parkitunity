@@ -1,159 +1,170 @@
-"""Geocoding, driving times and walking times.
+"""Driving times, walking times, distances and address search.
 
-Driving times come from a pluggable ``RoutingProvider``. The default
-``HaversineProvider`` uses straight-line distance × road factor at an average
-city speed. To use a real routing API later:
+Driving times:
 
-1. Write a class implementing ``drive_distance_km`` and ``drive_time_min``.
-2. Register it in ``_PROVIDERS`` below.
-3. Set ``PARKITUNITY_ROUTING_PROVIDER=<name>`` in ``.env``.
+- With ``ROUTING_API_KEY`` in ``.env`` (free key from openrouteservice.org):
+  real road network from OpenRouteService (no live traffic). One request
+  returns the drives from the start to ALL garages (the "matrix" API).
+- Without a key, if the API fails, or if it finds no route: an estimate,
+  straight-line distance x ``ROAD_FACTOR`` at ``AVG_CITY_SPEED_KMH`` (config).
 
-If the configured provider fails, we log the error and fall back to the
-haversine estimate, so callers always get a number.
+A point can be given as a ``Location`` or as a ``(lat, lon)`` tuple.
+A drive is a tuple ``(distance in km, duration in minutes)``.
 """
-
-from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Callable
-from typing import Protocol
 
-import numpy as np
-
-from src.config import (
-    AVG_CITY_SPEED_KMH,
-    ROAD_FACTOR,
-    ROUTING_PROVIDER,
-    WALKING_DETOUR_FACTOR,
-    WALKING_SPEED_KMH,
-)
+from src import config
 from src.data.geocoding import geocode as find_coordinates
+from src.data.http_utils import TimedCache, post_json
 from src.models import Location
 
 logger = logging.getLogger(__name__)
 
-Coordinates = tuple[float, float]  # (lat, lon)
-Point = Location | Coordinates
-
 EARTH_RADIUS_KM = 6371.0
+# Roads do not change quickly: the same question is sent at most once an hour.
+_ROUTES_CACHE = TimedCache(config.ROUTING_CACHE_TTL_S)
 
 
-class RoutingProvider(Protocol):
-    """Interface every routing backend must implement."""
-
-    def drive_distance_km(self, origin: Coordinates, destination: Coordinates) -> float:
-        """Length of the drive in km."""
-
-    def drive_time_min(self, origin: Coordinates, destination: Coordinates) -> float:
-        """Duration of the drive in minutes."""
+def to_coords(point) -> tuple[float, float]:
+    """(lat, lon) of a ``Location`` or of a (lat, lon) tuple."""
+    if isinstance(point, Location):
+        return (point.lat, point.lon)
+    lat, lon = point
+    return (float(lat), float(lon))
 
 
-class HaversineProvider:
-    """Estimate driving from straight-line distance (no API, no traffic)."""
-
-    def __init__(self, road_factor: float = ROAD_FACTOR, speed_kmh: float = AVG_CITY_SPEED_KMH) -> None:
-        """Remember the road factor and the average speed."""
-        self.road_factor = road_factor
-        self.speed_kmh = speed_kmh
-
-    def drive_distance_km(self, origin: Coordinates, destination: Coordinates) -> float:
-        """Straight line x road factor."""
-        return haversine_km(origin, destination) * self.road_factor
-
-    def drive_time_min(self, origin: Coordinates, destination: Coordinates) -> float:
-        """Distance divided by the average speed."""
-        return self.drive_distance_km(origin, destination) / self.speed_kmh * 60
+def haversine_km(a, b) -> float:
+    """Straight-line distance between two points in km (on the curved surface of the earth)."""
+    lat1, lon1 = to_coords(a)
+    lat2, lon2 = to_coords(b)
+    # Haversine formula: the distance between two points on a sphere.
+    dlat = math.radians(lat2 - lat1)
+    dlon = math.radians(lon2 - lon1)
+    h = math.sin(dlat / 2) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(h))
 
 
-# Name -> factory. Add real routing APIs here (e.g. "openrouteservice").
-_PROVIDERS: dict[str, Callable[[], RoutingProvider]] = {
-    "haversine": HaversineProvider,
-}
-_FALLBACK = HaversineProvider()
-_provider: RoutingProvider | None = None
+def estimate_drive(origin, destination) -> tuple[float, float]:
+    """Estimated drive (km, minutes): straight line x road factor at an average city speed."""
+    km = haversine_km(origin, destination) * config.ROAD_FACTOR
+    minutes = km / config.AVG_CITY_SPEED_KMH * 60
+    return (km, minutes)
 
 
-def get_provider() -> RoutingProvider:
-    """Return the configured routing provider (created on first use)."""
-    global _provider
-    if _provider is None:
-        factory = _PROVIDERS.get(ROUTING_PROVIDER)
-        if factory is None:
-            logger.warning("Unknown routing provider %r, using haversine", ROUTING_PROVIDER)
-            factory = HaversineProvider
-        _provider = factory()
-    return _provider
+def is_estimate() -> bool:
+    """True if driving times are only estimated (no routing API key set)."""
+    return config.ROUTING_API_KEY == ""
 
 
-def set_provider(provider: RoutingProvider | None) -> None:
-    """Override the routing provider (``None`` resets to the configured one)."""
-    global _provider
-    _provider = provider
+def get_drives(origin, destinations: list) -> list[tuple[float, float]]:
+    """(km, minutes) from ``origin`` to every destination, e.g. to all garages.
 
+    AI citation: written with an AI coding assistant on 2026-12-02.
 
-def get_drive_time(origin: Point, destination: Point) -> float:
-    """Estimated driving time in minutes.
-
-    Args:
-        origin: ``Location`` or (lat, lon).
-        destination: ``Location`` or (lat, lon).
+    With an API key, all destinations are asked in one request. Every drive the
+    API cannot answer is estimated instead, so the result always has one
+    entry per destination.
     """
-    a, b = _to_coords(origin), _to_coords(destination)
-    try:
-        return get_provider().drive_time_min(a, b)
-    except Exception:  # any provider failure -> estimate instead of crashing
-        logger.exception("Routing provider failed, falling back to haversine estimate")
-        return _FALLBACK.drive_time_min(a, b)
+    start = to_coords(origin)
+    targets = []
+    for destination in destinations:
+        targets.append(to_coords(destination))
+
+    real_drives = None
+    if not is_estimate():
+        real_drives = _ask_openrouteservice(start, targets)
+
+    drives = []
+    for i in range(len(targets)):
+        if real_drives is not None and real_drives[i] is not None:
+            drives.append(real_drives[i])
+        else:
+            drives.append(estimate_drive(start, targets[i]))
+    return drives
 
 
-def get_drive_distance_km(origin: Point, destination: Point) -> float:
-    """Estimated road distance in km (same provider/fallback as drive time)."""
-    a, b = _to_coords(origin), _to_coords(destination)
-    try:
-        return get_provider().drive_distance_km(a, b)
-    except Exception:
-        logger.exception("Routing provider failed, falling back to haversine estimate")
-        return _FALLBACK.drive_distance_km(a, b)
+def _ask_openrouteservice(start: tuple, targets: list) -> list | None:
+    """Ask the OpenRouteService matrix API: one start, many destinations.
+
+    AI citation: written with an AI coding assistant on 2026-12-02.
+
+    Returns:
+        One ``(km, minutes)`` per destination (``None`` where no route was
+        found), or ``None`` if the request failed.
+    """
+    key = (start, tuple(targets))  # tuples can be used as dictionary keys, lists cannot
+    cached = _ROUTES_CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    # ORS wants [lon, lat] - the other way round than we write it.
+    locations = [[start[1], start[0]]]
+    for lat, lon in targets:
+        locations.append([lon, lat])
+    body = {
+        "locations": locations,
+        "sources": [0],  # the first location is the start ...
+        "destinations": list(range(1, len(locations))),  # ... all others are destinations
+        "metrics": ["distance", "duration"],
+        "units": "km",
+    }
+    data = post_json(config.OPENROUTESERVICE_MATRIX_URL, body, headers={"Authorization": config.ROUTING_API_KEY})
+    if not data or "distances" not in data or "durations" not in data:
+        logger.warning("No answer from OpenRouteService, estimating the driving times")
+        return None
+
+    # The answer has one row per start; we only have one start, so we take row 0.
+    distances = data["distances"][0]
+    durations = data["durations"][0]
+    if len(distances) != len(targets) or len(durations) != len(targets):
+        logger.warning("Unexpected answer from OpenRouteService, estimating the driving times")
+        return None
+    drives = []
+    for i in range(len(targets)):
+        if distances[i] is None or durations[i] is None:
+            drives.append(None)  # no route found to this destination
+        else:
+            drives.append((float(distances[i]), float(durations[i]) / 60))  # seconds -> minutes
+    _ROUTES_CACHE.put(key, drives)
+    return drives
 
 
-def get_walking_time(origin: Point, destination: Point) -> int:
+def get_drive_time(origin, destination) -> float:
+    """Driving time in minutes from ``origin`` to ``destination``."""
+    km, minutes = get_drives(origin, [destination])[0]
+    return minutes
+
+
+def get_drive_distance_km(origin, destination) -> float:
+    """Driving distance in km from ``origin`` to ``destination``."""
+    km, minutes = get_drives(origin, [destination])[0]
+    return km
+
+
+def get_walking_time(origin, destination) -> int:
     """Estimated walking time in whole minutes, rounded up (e.g. garage -> destination).
 
-    Straight-line distance × ``WALKING_DETOUR_FACTOR`` at ``WALKING_SPEED_KMH`` (config).
+    Straight-line distance x ``WALKING_DETOUR_FACTOR`` at ``WALKING_SPEED_KMH`` (config).
     """
-    minutes = haversine_km(origin, destination) * WALKING_DETOUR_FACTOR / WALKING_SPEED_KMH * 60
+    minutes = haversine_km(origin, destination) * config.WALKING_DETOUR_FACTOR / config.WALKING_SPEED_KMH * 60
     return math.ceil(minutes)
-
-
-def haversine_km(a: Point, b: Point) -> float:
-    """Straight-line (great-circle) distance between two points in km."""
-    (lat1, lon1), (lat2, lon2) = _to_coords(a), _to_coords(b)
-    dlat, dlon = np.radians(lat2 - lat1), np.radians(lon2 - lon1)
-    # Haversine formula: distance on a sphere.
-    h = np.sin(dlat / 2) ** 2 + np.cos(np.radians(lat1)) * np.cos(np.radians(lat2)) * np.sin(dlon / 2) ** 2
-    return float(2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(h)))
 
 
 def geocode(address: str) -> Location | None:
     """Convert an address or place name into a ``Location``.
 
-    Uses OpenStreetMap Nominatim (see ``src/data/geocoding.py``); coordinate
-    strings like ``"47.3769,8.5417"`` are parsed directly.
+    Uses OpenStreetMap Nominatim (see ``src/data/geocoding.py``); coordinates
+    like ``"47.3769,8.5417"`` are read directly.
 
     Args:
-        address: Free-text address, e.g. "Bahnhofstrasse 1, Zürich".
+        address: Free text, e.g. "Bahnhofstrasse 1, Zürich".
 
     Returns:
         The location, or ``None`` if the address was not found.
     """
     coords = find_coordinates(address)
-    return Location(*coords, name=address) if coords is not None else None
-
-
-def _to_coords(point: Point) -> Coordinates:
-    """(lat, lon) of a Location or tuple."""
-    if isinstance(point, Location):
-        return (point.lat, point.lon)
-    lat, lon = point
-    return (float(lat), float(lon))
+    if coords is None:
+        return None
+    return Location(coords[0], coords[1], name=address)

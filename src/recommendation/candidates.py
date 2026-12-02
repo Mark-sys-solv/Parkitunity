@@ -1,8 +1,6 @@
 # AI citation: this file was written with Claude (Anthropic).
 """Build the table of all garages that could be used for a trip."""
 
-from __future__ import annotations
-
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -38,10 +36,20 @@ def build_candidates(start: Location | None, ziel: Location, departure: datetime
     elif departure.tzinfo is None:
         departure = departure.replace(tzinfo=tz)
 
+    garages = parking_api.fetch_garages()
+    # All drives at once: with OpenRouteService this is one request instead of one per garage.
+    locations = []
+    for garage in garages:
+        locations.append(garage.location)
+    if start is not None:
+        drives = routing.get_drives(start, locations)  # one (km, minutes) per garage
+    else:
+        drives = [(0.0, 0.0)] * len(garages)  # unknown start: driving takes 0 minutes
+
     rows = []
-    for garage in parking_api.fetch_garages():
-        drive_min = routing.get_drive_time(start, garage.location) if start is not None else 0.0
-        drive_km = routing.get_drive_distance_km(start, garage.location) if start is not None else 0.0
+    for i in range(len(garages)):
+        garage = garages[i]
+        drive_km, drive_min = drives[i]
         arrival_time = departure + timedelta(minutes=drive_min)  # different for every garage
         rows.append({
             "garage_id": garage.id,

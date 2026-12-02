@@ -6,14 +6,10 @@ primary key: inserting a measurement twice (e.g. when the downloaded history
 is imported again) is silently ignored.
 """
 
-from __future__ import annotations
-
+import math
 import sqlite3
-from collections.abc import Iterable, Mapping
-from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 import pandas as pd
 
@@ -46,92 +42,117 @@ def get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
 
 def init_db(db_path: Path = DB_PATH) -> None:
     """Create the tables if they do not exist yet (safe to call repeatedly)."""
-    with closing(get_connection(db_path)) as conn, conn:
+    conn = get_connection(db_path)
+    try:
         conn.executescript(SCHEMA)
+        conn.commit()
+    finally:
+        conn.close()  # always close the file, even after an error
 
 
-def insert_records(records: Iterable[Mapping[str, Any]], db_path: Path = DB_PATH) -> int:
+def insert_records(records, db_path: Path = DB_PATH) -> int:
     """Store occupancy measurements, skipping ones that already exist.
 
     Args:
-        records: Dicts with at least ``timestamp`` (datetime or ISO string),
-            ``garage_id``, ``free_spots`` and optionally ``capacity`` – e.g.
-            the output of ``parking_api.fetch_occupancy()``. Extra keys are ignored.
+        records: A list of dicts with at least ``timestamp`` (datetime or ISO
+            string), ``garage_id``, ``free_spots`` and optionally ``capacity``,
+            e.g. the output of ``parking_api.fetch_occupancy()``. Extra keys are ignored.
 
     Returns:
         Number of newly inserted rows.
     """
-    rows = [
-        (to_utc_iso(r["timestamp"]), str(r["garage_id"]), int(r["free_spots"]), _optional_int(r.get("capacity")))
-        for r in records
-    ]
+    rows = []
+    for record in records:
+        rows.append((
+            to_utc_iso(record["timestamp"]),
+            str(record["garage_id"]),
+            int(record["free_spots"]),
+            _optional_int(record.get("capacity")),
+        ))
     if not rows:
         return 0
-    with closing(get_connection(db_path)) as conn, conn:
+
+    conn = get_connection(db_path)
+    try:
         conn.executescript(SCHEMA)
         before = conn.total_changes
+        # "OR IGNORE": a row that already exists (same garage and time) is skipped.
         conn.executemany(
             "INSERT OR IGNORE INTO occupancy (timestamp, garage_id, free_spots, capacity) VALUES (?, ?, ?, ?)",
             rows,
         )
+        conn.commit()
         return conn.total_changes - before
+    finally:
+        conn.close()
 
 
-def load_history(
-    garage_id: str | None = None,
-    since: datetime | str | None = None,
-    db_path: Path = DB_PATH,
-) -> pd.DataFrame:
+def load_history(garage_id: str | None = None, since=None, db_path: Path = DB_PATH) -> pd.DataFrame:
     """Load occupancy history, sorted by garage and time.
 
     Args:
         garage_id: Only this garage (default: all).
-        since: Only measurements at or after this time. Naive datetimes are
-            treated as UTC.
+        since: Only measurements at or after this time (datetime or ISO string).
+            Datetimes without time zone are treated as UTC.
 
     Returns:
         DataFrame with columns ``timestamp`` (datetime64, UTC), ``garage_id``,
-        ``free_spots`` and ``capacity`` (nullable Int64).
+        ``free_spots`` and ``capacity`` (whole numbers, may be missing).
     """
-    query = f"SELECT {', '.join(COLUMNS)} FROM occupancy"
-    clauses: list[str] = []
-    params: list[Any] = []
+    query = "SELECT timestamp, garage_id, free_spots, capacity FROM occupancy"
+    conditions = []
+    params = []  # the values for the "?" in the query (safer than putting them into the text)
     if garage_id is not None:
-        clauses.append("garage_id = ?")
+        conditions.append("garage_id = ?")
         params.append(garage_id)
     if since is not None:
-        clauses.append("timestamp >= ?")
+        conditions.append("timestamp >= ?")
         params.append(to_utc_iso(since))
-    if clauses:
-        query += " WHERE " + " AND ".join(clauses)
-    query += " ORDER BY garage_id, timestamp"
+    if conditions:
+        query = query + " WHERE " + " AND ".join(conditions)
+    query = query + " ORDER BY garage_id, timestamp"
 
     init_db(db_path)
-    with closing(get_connection(db_path)) as conn:
+    conn = get_connection(db_path)
+    try:
         df = pd.read_sql_query(query, conn, params=params)
+    finally:
+        conn.close()
     df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
+    # "Int64" (capital I) is pandas' whole-number type that also allows missing values.
     df["free_spots"] = df["free_spots"].astype("Int64")
     df["capacity"] = df["capacity"].astype("Int64")
     return df
 
 
-def set_dataset_info(info: Mapping[str, str], db_path: Path = DB_PATH) -> None:
+def set_dataset_info(info: dict, db_path: Path = DB_PATH) -> None:
     """Store metadata about the dataset (e.g. ``{"synthetic": "true"}``)."""
-    with closing(get_connection(db_path)) as conn, conn:
+    rows = []
+    for key, value in info.items():
+        rows.append((key, str(value)))
+    conn = get_connection(db_path)
+    try:
         conn.executescript(SCHEMA)
-        conn.executemany(
-            "INSERT OR REPLACE INTO dataset_info (key, value) VALUES (?, ?)",
-            [(k, str(v)) for k, v in info.items()],
-        )
+        conn.executemany("INSERT OR REPLACE INTO dataset_info (key, value) VALUES (?, ?)", rows)
+        conn.commit()
+    finally:
+        conn.close()
 
 
-def get_dataset_info(db_path: Path = DB_PATH) -> dict[str, str]:
+def get_dataset_info(db_path: Path = DB_PATH) -> dict:
     """Return the dataset metadata (empty dict if none or the DB does not exist)."""
     if not Path(db_path).exists():
         return {}
     init_db(db_path)
-    with closing(get_connection(db_path)) as conn:
-        return dict(conn.execute("SELECT key, value FROM dataset_info").fetchall())
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute("SELECT key, value FROM dataset_info").fetchall()
+    finally:
+        conn.close()
+    info = {}
+    for key, value in rows:
+        info[key] = value
+    return info
 
 
 def is_synthetic(db_path: Path = DB_PATH) -> bool:
@@ -139,15 +160,23 @@ def is_synthetic(db_path: Path = DB_PATH) -> bool:
     return get_dataset_info(db_path).get("synthetic") == "true"
 
 
-def to_utc_iso(value: datetime | str) -> str:
-    """Normalise a datetime or ISO string to ``YYYY-MM-DDTHH:MM:SSZ`` (UTC)."""
-    dt = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
-    dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+def to_utc_iso(value) -> str:
+    """Turn a datetime or ISO string into ``YYYY-MM-DDTHH:MM:SSZ`` (UTC)."""
+    if isinstance(value, str):
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))  # "Z" means UTC
+    else:
+        dt = value
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)  # no time zone: assume UTC
+    else:
+        dt = dt.astimezone(timezone.utc)
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _optional_int(value: Any) -> int | None:
-    """Convert to int; ``None``/empty/NaN (e.g. from CSV) become ``None``."""
-    if value is None or value == "" or (isinstance(value, float) and value != value):
+def _optional_int(value) -> int | None:
+    """Convert to int; ``None``, empty text and NaN (e.g. from a CSV file) become ``None``."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, float) and math.isnan(value):
         return None
     return int(value)

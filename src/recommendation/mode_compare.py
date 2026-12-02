@@ -10,8 +10,6 @@
 Everything except ``transit_option`` (asks the API) is pure calculation.
 """
 
-from __future__ import annotations
-
 from datetime import datetime
 
 import pandas as pd
@@ -20,23 +18,24 @@ from src import config
 from src.data import routing, transit_api
 from src.models import CarOption, Location, ModeComparison, TransitOption
 
-NO_TRANSIT = TransitOption(available=False, total_min=None, wait_min=None, cost_chf=None, transfers=None)
+# Result when there is no public transport connection (or the API is down).
+NO_TRANSIT = {"available": False, "total_min": None, "wait_min": None, "cost_chf": None, "transfers": None}
 
 
 def car_option(best: dict | None, parking_hours: float) -> CarOption:
     """Time and costs for driving to the garage ``best`` (a row of the ranking as dict)."""
     if best is None:
-        return CarOption(available=False, total_min=None, cost_chf=None, garage=None)
+        return {"available": False, "total_min": None, "cost_chf": None, "garage": None}
     rate = best["price_per_hour"]
     if pd.isna(rate):
         rate = config.ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H
     cost = 2 * best["drive_km"] * config.COST_PER_KM_CHF + rate * parking_hours
-    return CarOption(
-        available=True,
-        total_min=round(best["drive_min"] + best["walk_min"]),
-        cost_chf=round(cost, 2),
-        garage=best,
-    )
+    return {
+        "available": True,
+        "total_min": round(best["drive_min"] + best["walk_min"]),
+        "cost_chf": round(cost, 2),
+        "garage": best,
+    }
 
 
 def transit_option(origin: Location, destination: Location, departure: datetime) -> TransitOption:
@@ -46,13 +45,14 @@ def transit_option(origin: Location, destination: Location, departure: datetime)
         return NO_TRANSIT
     wait = max(0.0, (connection["departure"] - departure).total_seconds() / 60)
     total = max(connection["duration_min"], (connection["arrival"] - departure).total_seconds() / 60)
-    return TransitOption(
-        available=True,
-        total_min=round(total),
-        wait_min=round(wait),
-        cost_chf=round(2 * transit_fare(routing.haversine_km(origin, destination)), 2),
-        transfers=connection["transfers"],
-    )
+    ticket = transit_fare(routing.haversine_km(origin, destination))
+    return {
+        "available": True,
+        "total_min": round(total),
+        "wait_min": round(wait),
+        "cost_chf": round(2 * ticket, 2),  # there and back
+        "transfers": connection["transfers"],
+    }
 
 
 def transit_fare(distance_km: float) -> float:
@@ -79,13 +79,17 @@ def decide(car: CarOption, transit: TransitOption, priority: str) -> str | None:
     # The two shares sum to 1, so 0.5 is a tie (rounded, because of floating point errors).
     if round(car_share, 6) == 0.5:
         return None
-    return "car" if car_share < 0.5 else "transit"
+    if car_share < 0.5:
+        return "car"
+    return "transit"
 
 
 def _share(value: float, other: float) -> float:
     """``value`` as a share of both values together (0.5 if both are 0)."""
     total = value + other
-    return 0.5 if total == 0 else value / total
+    if total == 0:
+        return 0.5
+    return value / total
 
 
 def compare_modes(best: dict | None, transit: TransitOption, parking_hours: float, priority: str) -> ModeComparison:
@@ -98,10 +102,10 @@ def compare_modes(best: dict | None, transit: TransitOption, parking_hours: floa
         priority: Key of ``config.MODE_WEIGHTS``.
     """
     car = car_option(best, parking_hours)
-    return ModeComparison(car=car, transit=transit, recommendation=decide(car, transit, priority))
+    return {"car": car, "transit": transit, "recommendation": decide(car, transit, priority)}
 
 
-def savings(comparison: ModeComparison) -> dict[str, float] | None:
+def savings(comparison: ModeComparison) -> dict | None:
     """What the recommended mode saves compared to the other one (negative = it is worse).
 
     Returns:
@@ -111,11 +115,18 @@ def savings(comparison: ModeComparison) -> dict[str, float] | None:
     winner = comparison["recommendation"]
     if winner is None:
         return None
-    best, other = comparison[winner], comparison["transit" if winner == "car" else "car"]
+    best = comparison[winner]
+    if winner == "car":
+        other = comparison["transit"]
+    else:
+        other = comparison["car"]
     minutes = other["total_min"] - best["total_min"]
     longer = max(other["total_min"], best["total_min"])
+    percent = 0
+    if longer:
+        percent = round(minutes / longer * 100)
     return {
         "minutes": minutes,
         "chf": round(other["cost_chf"] - best["cost_chf"], 2),
-        "percent": round(minutes / longer * 100) if longer else 0,
+        "percent": percent,
     }

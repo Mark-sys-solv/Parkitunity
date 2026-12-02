@@ -4,8 +4,6 @@ Uses the documented "Maps URLs" format, which needs no API key:
 https://developers.google.com/maps/documentation/urls/get-started#directions-action
 """
 
-from __future__ import annotations
-
 from urllib.parse import urlencode
 
 from src.models import Location

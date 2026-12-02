@@ -5,8 +5,6 @@ This file only composes the UI; logic lives in ``src/``, cached data access
 and dummy data in ``src/ui/backend.py``.
 """
 
-from __future__ import annotations
-
 import pandas as pd
 import streamlit as st
 
@@ -18,7 +16,7 @@ from src.ui import backend
 from src.ui.charts import render_mode_comparison
 from src.ui.forecast import render_forecast
 from src.ui.garage_cards import render_garage_cards
-from src.ui.map_view import render_garage_info, render_garage_table, render_legend, render_map
+from src.ui.map_view import render_garage_info, render_garage_table, render_legend, render_map, render_pick_mode
 from src.ui.mode_cards import render_mode_cards
 from src.ui.priority import render_priority
 from src.ui.sidebar import render_sidebar
@@ -40,26 +38,37 @@ if model and model["data_source"] == "synthetic":
     st.warning("Die Prognosen stammen von einem Modell, das mit **synthetischen** Daten trainiert wurde – nur zur Entwicklung.", icon="⚠️")
 
 # --- Inputs (start point and destination are geocoded in the sidebar) --------------
-origin, destination = inputs["origin"], inputs["destination"]
+origin = inputs["origin"]
+destination = inputs["destination"]
 if destination is None:
-    st.info("Gib in der Seitenleiste ein Ziel ein, das gefunden wird – dann erscheint die Empfehlung. "
+    st.info("Gib in der Seitenleiste ein Ziel ein, das gefunden wird, oder setze es unten auf der Karte – "
+            "dann erscheint die Empfehlung. "
             "Auf dem Handy öffnest du die Seitenleiste oben links.", icon="📍")
 
 priority = render_priority()
 
-with st.spinner("Berechne Prognosen …"):
-    candidates = backend.candidates(
-        destination.lat, destination.lon, departure.isoformat(),
-        origin.lat if origin else None, origin.lon if origin else None,
-    ) if destination else pd.DataFrame(columns=COLUMNS)
+if destination is None:
+    candidates = pd.DataFrame(columns=COLUMNS)  # no destination: no garages
+else:
+    origin_lat = None
+    origin_lon = None
+    if origin is not None:
+        origin_lat = origin.lat
+        origin_lon = origin.lon
+    with st.spinner("Berechne Prognosen …"):
+        candidates = backend.candidates(destination.lat, destination.lon, departure.isoformat(), origin_lat, origin_lon)
 # Garages above the price limit are not ranked; they are only shown in grey.
 too_expensive = candidates["price_per_hour"] > inputs["max_price_chf"]
 ranking = rank_garages(candidates[~too_expensive], priority, inputs["max_walk_min"], inputs["enough_spots"])
 st.session_state["ranking"] = ranking
 best = best_garage(ranking)
-best_id = best["garage_id"] if best else None
+best_id = None
+if best:
+    best_id = best["garage_id"]
 # All garages to show: the ranking first, then the ones above the price limit.
-shown = pd.concat([ranking, candidates[too_expensive]], ignore_index=True) if too_expensive.any() else ranking
+shown = ranking
+if too_expensive.any():
+    shown = pd.concat([ranking, candidates[too_expensive]], ignore_index=True)
 
 comparison = None
 if inputs["show_transit"] and destination and origin:
@@ -78,9 +87,12 @@ if comparison:
                       inputs["parking_hours"])
 
 # --- Middle: map + table ------------------------------------------------------------
-clicked_id = render_map(shown, destination, best_id, inputs["max_price_chf"], origin)
+pick_target = render_pick_mode()
+clicked_id = render_map(shown, destination, best_id, inputs["max_price_chf"], origin, pick_target)
 render_legend()
-by_id = {g["garage_id"]: g for g in shown.to_dict("records")}
+by_id = {}  # garage id -> row of the table
+for garage in shown.to_dict("records"):
+    by_id[garage["garage_id"]] = garage
 if clicked_id in by_id:
     render_garage_info(by_id[clicked_id], best_id, inputs["max_price_chf"])
 if by_id:

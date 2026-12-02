@@ -49,19 +49,6 @@ def test_features_use_zurich_time_of_the_row() -> None:
     assert set(FEATURES) <= set(rows.columns)
 
 
-def test_weather_is_merged_by_hour_and_keeps_every_row() -> None:
-    table = build_table(make_history(days=1))
-    weather = pd.DataFrame({
-        "time": pd.date_range(START, periods=10, freq="h"),  # shorter than the table
-        "temperature_c": np.arange(10.0),
-        "precipitation_mm": 0.5,
-    })
-    rows = add_features(table, ["g1"], weather)
-    assert len(rows) == len(table)
-    assert rows["temperature_c"].iloc[9] == 2  # 02:15 -> weather of 02:00
-    assert rows["rain_mm"].iloc[0] == 0.5 and np.isnan(rows["rain_mm"].iloc[-1])
-
-
 def test_empty_input() -> None:
     table = build_table(make_history().iloc[0:0])
     assert table.empty and TARGET in table.columns

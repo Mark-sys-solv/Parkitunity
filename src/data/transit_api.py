@@ -3,31 +3,22 @@
 API docs: https://transport.opendata.ch/docs.html
 """
 
-from __future__ import annotations
-
 import logging
 from datetime import datetime
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from src.config import TRANSIT_API_URL, TRANSIT_CACHE_TTL_S, ZURICH_TZ
-from src.data.http_utils import get_json, ttl_cache
+from src.data.http_utils import TimedCache, get_json
 from src.models import Location
 
 logger = logging.getLogger(__name__)
 
-# A place is an address/station name, a (lat, lon) tuple or a Location.
-Place = str | tuple[float, float] | Location
-
 _TZ = ZoneInfo(ZURICH_TZ)
 _MAX_CONNECTIONS = 4
+_CONNECTIONS_CACHE = TimedCache(TRANSIT_CACHE_TTL_S)  # same question within 5 minutes: no new request
 
 
-def get_transit_options(
-    origin: Place,
-    destination: Place,
-    departure_time: datetime | None = None,
-) -> dict[str, Any] | None:
+def get_transit_options(origin, destination, departure_time: datetime | None = None) -> dict | None:
     """Return the best public transport connection for a trip.
 
     "Best" means the earliest arrival among the next few connections departing
@@ -35,8 +26,8 @@ def get_transit_options(
     ``TRANSIT_CACHE_TTL_S`` seconds are served from an in-memory cache.
 
     Args:
-        origin: Address, station name or (lat, lon) coordinates.
-        destination: Address, station name or (lat, lon) coordinates.
+        origin: Address or station name (str), (lat, lon) tuple or ``Location``.
+        destination: Same as ``origin``.
         departure_time: Earliest departure. Naive datetimes are interpreted as
             Zurich local time. Defaults to now.
 
@@ -46,13 +37,23 @@ def get_transit_options(
         for the section format. ``None`` if no connection was found or the
         API failed.
     """
-    when = _to_zurich(departure_time or datetime.now(_TZ)).replace(second=0, microsecond=0)
-    return _fetch_best_connection(_format_place(origin), _format_place(destination), when)
+    if departure_time is None:
+        departure_time = datetime.now(_TZ)
+    when = _to_zurich(departure_time).replace(second=0, microsecond=0)
+    origin_text, destination_text = _format_place(origin), _format_place(destination)
+
+    key = (origin_text, destination_text, when)
+    cached = _CONNECTIONS_CACHE.get(key)
+    if cached is not None:
+        return cached
+    best = _fetch_best_connection(origin_text, destination_text, when)
+    if best is not None:  # do not remember failures, so the next call asks again
+        _CONNECTIONS_CACHE.put(key, best)
+    return best
 
 
-@ttl_cache(TRANSIT_CACHE_TTL_S)
-def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dict[str, Any] | None:
-    """Query the API and pick the connection with the earliest arrival (cached)."""
+def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dict | None:
+    """Query the API and pick the connection with the earliest arrival."""
     params = {
         "from": origin,
         "to": destination,
@@ -64,35 +65,42 @@ def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dic
     if not isinstance(data, dict) or not data.get("connections"):
         logger.warning("No transit connection found from %r to %r at %s", origin, destination, when)
         return None
-    connections = [c for c in map(parse_connection, data["connections"]) if c is not None]
-    if not connections:
-        return None
-    return min(connections, key=lambda c: c["arrival"])
+    best = None
+    for raw_connection in data["connections"]:
+        connection = parse_connection(raw_connection)
+        if connection is None:
+            continue  # malformed, skip it
+        if best is None or connection["arrival"] < best["arrival"]:
+            best = connection
+    return best
 
 
-def parse_connection(conn: dict[str, Any]) -> dict[str, Any] | None:
+def parse_connection(conn: dict) -> dict | None:
     """Convert one API connection into our result format (``None`` if malformed)."""
     try:
         departure = _parse_ts(conn["from"]["departure"])
         arrival = _parse_ts(conn["to"]["arrival"])
-        duration = (
-            parse_duration(conn["duration"])
-            if conn.get("duration")
-            else (arrival - departure).total_seconds() / 60
-        )
+        if conn.get("duration"):
+            duration = parse_duration(conn["duration"])
+        else:
+            duration = (arrival - departure).total_seconds() / 60
+        transfers = conn.get("transfers") or 0  # missing = 0
+        sections = []
+        for section in conn.get("sections") or []:  # "or []": no sections = empty list
+            sections.append(parse_section(section))
         return {
             "duration_min": duration,
-            "transfers": int(conn.get("transfers") or 0),
+            "transfers": int(transfers),
             "departure": departure,
             "arrival": arrival,
-            "sections": [parse_section(s) for s in conn.get("sections") or []],
+            "sections": sections,
         }
-    except (KeyError, TypeError, ValueError) as exc:
-        logger.warning("Skipping malformed connection: %s", exc)
+    except (KeyError, TypeError, ValueError) as error:
+        logger.warning("Skipping malformed connection: %s", error)
         return None
 
 
-def parse_section(section: dict[str, Any]) -> dict[str, Any]:
+def parse_section(section: dict) -> dict:
     """Summarise one leg of a connection.
 
     Returns:
@@ -101,19 +109,26 @@ def parse_section(section: dict[str, Any]) -> dict[str, Any]:
         "duration_min": float, "summary": str}``, e.g. summary
         ``"S19 Zürich Oerlikon → Zürich HB (5 min)"``.
     """
-    dep, arr = section["departure"], section["arrival"]
-    departure = _parse_ts(dep["departure"])
-    arrival = _parse_ts(arr["arrival"])
+    departure = _parse_ts(section["departure"]["departure"])
+    arrival = _parse_ts(section["arrival"]["arrival"])
     duration = round((arrival - departure).total_seconds() / 60, 1)
-    from_name, to_name = dep["station"]["name"], arr["station"]["name"]
+    from_name = section["departure"]["station"]["name"]
+    to_name = section["arrival"]["station"]["name"]
 
-    journey = section.get("journey")
+    journey = section.get("journey")  # missing for walking parts
     if journey:
         mode = "transit"
-        line = f"{journey.get('category') or ''}{journey.get('number') or ''}" or None
-        label = line or "Transit"
+        # e.g. category "S" + number "19" = line "S19"
+        line = (journey.get("category") or "") + (journey.get("number") or "")
+        if line == "":
+            line = None
+            label = "Transit"
+        else:
+            label = line
     else:
-        mode, line, label = "walk", None, "Walk"
+        mode = "walk"
+        line = None
+        label = "Walk"
 
     return {
         "mode": mode,
@@ -129,12 +144,12 @@ def parse_section(section: dict[str, Any]) -> dict[str, Any]:
 
 def parse_duration(duration: str) -> float:
     """Convert an API duration like ``"00d00:23:00"`` to minutes."""
-    days, clock = duration.split("d")
-    hours, minutes, seconds = (int(x) for x in clock.split(":"))
-    return int(days) * 1440 + hours * 60 + minutes + seconds / 60
+    days, clock = duration.split("d")  # "00", "00:23:00"
+    hours, minutes, seconds = clock.split(":")
+    return int(days) * 1440 + int(hours) * 60 + int(minutes) + int(seconds) / 60
 
 
-def _format_place(place: Place) -> str:
+def _format_place(place) -> str:
     """Turn a place into the string the API expects (coordinates as "lat,lon")."""
     if isinstance(place, Location):
         return f"{place.lat},{place.lon}"
@@ -151,4 +166,6 @@ def _parse_ts(value: str) -> datetime:
 
 def _to_zurich(dt: datetime) -> datetime:
     """Interpret naive datetimes as Zurich time; convert aware ones to it."""
-    return dt.replace(tzinfo=_TZ) if dt.tzinfo is None else dt.astimezone(_TZ)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=_TZ)
+    return dt.astimezone(_TZ)

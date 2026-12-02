@@ -5,8 +5,6 @@ All forecast numbers come from ``predict_free`` (via the ranking and
 ``forecast_curve``), so list, car card and chart always show the same value.
 """
 
-from __future__ import annotations
-
 import html
 import math
 
@@ -60,9 +58,7 @@ def clock_text(times: pd.Series) -> pd.Series:
     return times.dt.tz_convert(config.ZURICH_TZ).dt.strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def forecast_chart(
-    curve: pd.DataFrame, free_now: int | None, arrival: pd.Timestamp, arrival_free: int
-) -> tuple[alt.LayerChart, bool]:
+def forecast_chart(curve: pd.DataFrame, free_now: int | None, arrival: pd.Timestamp, arrival_free: int):
     """Build the Altair chart, layer by layer (the last layer is drawn on top).
 
     Args:
@@ -75,7 +71,10 @@ def forecast_chart(
         (chart, is the arrival inside the chart?)
     """
     data, visible = chart_data(curve, arrival, arrival_free)
-    top = max(data["free"].max(), free_now or 0, 10) * HEADROOM
+    highest = max(data["free"].max(), 10)
+    if free_now is not None:
+        highest = max(highest, free_now)
+    top = highest * HEADROOM
     x = alt.X("time:T", title=None, axis=alt.Axis(format="%H:%M", grid=False, tickCount=6, labelOverlap=True))
     y = alt.Y("free:Q", title=None, scale=alt.Scale(domain=[0, top]), axis=alt.Axis(gridOpacity=0.4, tickCount=5, domain=False))
     tooltip = [
@@ -113,9 +112,12 @@ def forecast_chart(
         arrival_chart = alt.Chart(row)
         # The label stands on the right of the line, or on the left if the arrival is late in the chart.
         share = (arrival - curve["timestamp"].iloc[0]) / (curve["timestamp"].iloc[-1] - curve["timestamp"].iloc[0])
-        shift = LABEL_SHIFT_PX if share < 0.5 else -LABEL_SHIFT_PX
+        if share < 0.5:
+            shift = LABEL_SHIFT_PX
+        else:
+            shift = -LABEL_SHIFT_PX
         label = arrival_chart.encode(x=x, y=alt.value(LABEL_Y_PX))
-        layers += [
+        layers = layers + [
             arrival_chart.mark_rule(color=GREEN, strokeDash=[4, 4], strokeWidth=1.5).encode(x=x),
             arrival_chart.mark_point(color=GREEN, filled=True, size=130, opacity=1).encode(x=x, y=y, tooltip=tooltip),
             label.mark_point(shape=LABEL_SHAPE, size=LABEL_SIZE, filled=True, color=GREEN, opacity=1, xOffset=shift),
@@ -127,7 +129,9 @@ def forecast_chart(
 
 def spots_text(free: int) -> str:
     """"194 freie Plätze" or "1 freier Platz"."""
-    return "1 freier Platz" if free == 1 else f"{free} freie Plätze"
+    if free == 1:
+        return "1 freier Platz"
+    return f"{free} freie Plätze"
 
 
 def render_header(free_at_arrival: int) -> None:
@@ -142,7 +146,9 @@ def render_header(free_at_arrival: int) -> None:
 
 def render_legend(has_measurement: bool) -> None:
     """Legend below the chart."""
-    measured = '<span><span class="pk-blue">●</span> Aktuell gemessen</span>' if has_measurement else ""
+    measured = ""
+    if has_measurement:
+        measured = '<span><span class="pk-blue">●</span> Aktuell gemessen</span>'
     st.markdown(
         f'<div class="pk-legend">{measured}<span><span class="pk-blue">- - -</span> ML-Prognose</span></div>',
         unsafe_allow_html=True,
@@ -157,26 +163,35 @@ def render_forecast(garages: dict[str, dict]) -> None:
             must be one of the ids (app.py sets it to rank 1 by default).
     """
     header = st.container()  # filled below, when the selected garage is known
+
+    def garage_label(garage_id: str) -> str:
+        """Text shown in the dropdown for a garage id."""
+        return backend.display_name(garages[garage_id]["name"], garage_id)
+
     selected_id = st.selectbox(
         ":material/directions_car: Parkhaus",
         options=list(garages),
         key="selected_garage",  # the choice is written back to the session state
-        format_func=lambda garage_id: backend.display_name(garages[garage_id]["name"], garage_id),
+        format_func=garage_label,
     )
     garage = garages[selected_id]
     free_at_arrival = int(garage["free_at_arrival"])
     arrival = pd.Timestamp(garage["arrival_time"]).tz_convert(config.ZURICH_TZ)
     # Example garages (API down) have no measurement.
     no_live_data = pd.isna(garage["free_now"]) or parking_api.is_dummy(selected_id)
-    free_now = None if no_live_data else int(garage["free_now"])
+    free_now = None
+    if not no_live_data:
+        free_now = int(garage["free_now"])
 
     with header:
         render_header(free_at_arrival)
     with st.container(key="forecast_numbers"):
         now_col, arrival_col, time_col = st.columns(3)
         with now_col:
-            color = "" if free_now is None else free_color_class(free_now)
-            render_number("–" if free_now is None else str(free_now), "Freie Plätze aktuell", color)
+            if free_now is None:
+                render_number("–", "Freie Plätze aktuell")
+            else:
+                render_number(str(free_now), "Freie Plätze aktuell", free_color_class(free_now))
         with arrival_col:
             render_number(str(free_at_arrival), "Frei bei Ankunft", free_color_class(free_at_arrival))
         with time_col:

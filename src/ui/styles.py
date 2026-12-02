@@ -1,8 +1,6 @@
 # AI citation: this file was written with Claude (Anthropic).
 """All custom CSS of the app in one place (only typography, colours and spacing)."""
 
-from __future__ import annotations
-
 import streamlit as st
 
 from src.ui import backend

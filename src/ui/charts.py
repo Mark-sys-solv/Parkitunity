@@ -4,8 +4,6 @@ The ``*_data`` functions prepare a small pandas table (easy to test), the
 ``render_*`` functions show it.
 """
 
-from __future__ import annotations
-
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -24,12 +22,12 @@ def mode_chart_data(comparison: ModeComparison) -> pd.DataFrame:
     Unavailable options (no garage / no connection) get NaN, so no bar is drawn.
     """
     rows = {}
-    for label, option in (("Auto", comparison["car"]), ("ÖV", comparison["transit"])):
-        rows[label] = {
-            "Minuten": option["total_min"] if option["available"] else np.nan,
-            "CHF": option["cost_chf"] if option["available"] else np.nan,
-        }
-    return pd.DataFrame.from_dict(rows, orient="index")
+    for label, option in [("Auto", comparison["car"]), ("ÖV", comparison["transit"])]:
+        if option["available"]:
+            rows[label] = {"Minuten": option["total_min"], "CHF": option["cost_chf"]}
+        else:
+            rows[label] = {"Minuten": np.nan, "CHF": np.nan}  # NaN = no bar
+    return pd.DataFrame.from_dict(rows, orient="index")  # orient="index": one row per mode
 
 
 def _render_bars(table: pd.DataFrame, column: str) -> None:
@@ -37,7 +35,7 @@ def _render_bars(table: pd.DataFrame, column: str) -> None:
 
     Not ``st.bar_chart``: that one turns the labels "Auto" and "ÖV" by 90 degrees.
     """
-    data = table[[column]].rename_axis("Option").reset_index()
+    data = table[[column]].rename_axis("Option").reset_index()  # the row names become a column "Option"
     spec = {
         "mark": {"type": "bar", "color": BAR_COLOR},
         "encoding": {
@@ -61,7 +59,11 @@ def render_mode_comparison(comparison: ModeComparison) -> None:
         _render_bars(table, "CHF")
 
     lines = []
-    for label, missing in (("Auto", "kein Parkhaus"), ("ÖV", "keine Verbindung")):
-        minutes, chf = table.loc[label, "Minuten"], table.loc[label, "CHF"]
-        lines.append(f"**{label}:** {missing}" if np.isnan(minutes) else f"**{label}:** {minutes:.0f} min · CHF {chf:.2f}")
+    for label, missing in [("Auto", "kein Parkhaus"), ("ÖV", "keine Verbindung")]:
+        minutes = table.loc[label, "Minuten"]
+        chf = table.loc[label, "CHF"]
+        if np.isnan(minutes):
+            lines.append(f"**{label}:** {missing}")
+        else:
+            lines.append(f"**{label}:** {minutes:.0f} min · CHF {chf:.2f}")
     st.markdown(" &nbsp;|&nbsp; ".join(lines))

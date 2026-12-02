@@ -87,14 +87,14 @@ constants in [src/config.py](src/config.py) under "Recommendation: assumptions".
 
 The model answers: **how many spaces will be free in this garage in 1 hour?** (regression, target
 `free_in_1h`). The table has one row per garage per 15 minutes; features are `free`, `hour`, `weekday`,
-`garage_id` and `capacity` (optional: weather, holidays). Results: [docs/model_report.md](docs/model_report.md).
+`garage_id` and `capacity` (optional: public holidays). Results: [docs/model_report.md](docs/model_report.md).
 
 The model is trained on **historical data only** (see "Data sources"): download it once, then train.
 
 ```bash
 python -m src.data.download_history             # -> history.csv + data/parkitunity.db (several hours)
 python -m src.ml.train                          # train on the real history (data/parkitunity.db)
-python -m src.ml.train --weather --holiday      # also use weather (Open-Meteo) and public holidays
+python -m src.ml.train --holiday                # also use public holidays as a feature
 ```
 
 For quick experiments without downloading, there is **synthetic development data**
@@ -117,17 +117,9 @@ together with scikit-learn.
 minutes; `--long-horizons` without a value trains only the 1-hour model). `predict_free` uses the
 1-hour model up to 1 hour (line from the live value), blends between two models after that (at 90 min
 the 1-hour and the 2-hour model count half each) and uses the "typical week" after the last model;
-see the docstring of `src/ml/predict.py`.
-
-Two experiments (nothing is saved, safe to run):
-
-```bash
-python -m src.ml.compare_horizons          # which model is best for 15 min, 1 h, 3 h, 6 h? (validation)
-python -m src.ml.evaluate_forecast_rule    # how accurate is predict_free for 15 min ... 6 h, with and without the extra models?
-```
-
-With 5 weeks of real data (add `--validation-days 7 --test-days 7`), the extra models make forecasts
-2 to 6 hours ahead about 10–20% more accurate than the 1-hour model + typical week alone.
+see the docstring of `src/ml/predict.py`. Measured on the full 12 months of data (validation
+period), the app with the extra models is off by 13.0 / 15.6 / 17.4 / 19.3 spaces at 2 / 3 / 4 / 6
+hours, instead of 15.1 / 18.9 / 20.1 / 21.1 with the 1-hour model + typical week alone.
 
 ## Data sources
 
@@ -136,7 +128,7 @@ With 5 weeks of real data (add `--validation-days 7 --test-days 7`), the extra m
 | Historical occupancy (every ~5 min since March 2021) | [ParkenDD API](https://api.parkendd.de/Zuerich), documented by [Open Data Zürich](https://opendatazurich.github.io/parkendd-api) – data from PLS Parkleitsystem Zürich AG (CC-0) | **Training the model** |
 | Current occupancy | same API, `/Zuerich` | Input for the forecast in the app |
 | Public transport | [transport.opendata.ch](https://transport.opendata.ch) | Car vs. public transport |
-| Weather (optional) | [Open-Meteo](https://open-meteo.com) | Optional model features |
+| Driving times (optional) | [OpenRouteService](https://openrouteservice.org) – free API key in `.env` as `ROUTING_API_KEY` | Real driving times on the road network; without a key the app estimates them |
 | Address search | [Nominatim](https://nominatim.openstreetmap.org) – © OpenStreetMap contributors (ODbL) | Start point and destination → coordinates |
 | Navigation | [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) (link only, no API key) | "Autoroute öffnen" / "ÖV-Route öffnen" |
 
@@ -150,10 +142,10 @@ The forecast model is trained **only on historical data** – there is no ongoin
 `python -m src.data.download_history` fetches the history of all Zurich garages (default: last
 12 months; `--start` / `--end` to change) and writes:
 
-- `data/processed/history.csv` – `timestamp` (Zurich time with UTC offset), `garage_id`,
-  `garage_name`, `free`, `total` (~150 MB, git-ignored)
-- `data/garages.csv` – `id`, `name`, `lat`, `lon`, `total`
-- the same history into `data/parkitunity.db`, which training and the app read
+- the history into `data/parkitunity.db`, which training and the app read
+- the same as CSV files (created by the script, git-ignored, not needed afterwards):
+  `data/processed/history.csv` (`timestamp`, `garage_id`, `garage_name`, `free`, `total`, ~150 MB)
+  and `data/garages.csv` (`id`, `name`, `lat`, `lon`, `total`)
 
 Good to know about the API: at most 7 days per request and ~10 s per request, so 12 months for
 all garages take **several hours**. That is why every finished garage is saved right away in
@@ -173,10 +165,9 @@ src/data/               External APIs, SQLite database, history download
 src/ml/                 Features, training, prediction
 src/recommendation/     Garage ranking, car vs. transit comparison
 src/ui/                 Sidebar, map, charts
-models/                 Trained model files
-data/raw/               Raw data (not in git)
-data/processed/         Processed datasets
-notebooks/              Exploration
+models/                 Trained model file (model.pkl, not in git)
+data/                   SQLite database parkitunity.db (not in git)
+notebooks/              Generator for synthetic test data
 tests/                  Tests
 docs/                   Documentation, reports
 ```
@@ -189,14 +180,13 @@ docs/                   Documentation, reports
 | `forecast_curve(garage_id) -> DataFrame` | `src/ml/predict.py` | `timestamp`, `free_pred` for the next 6 h in 15-min steps (via `predict_free`) |
 | `build_table(history) -> DataFrame` | `src/ml/features.py` | One row per garage per 15 min, with target `free_in_1h` |
 | `add_features(table, garages) -> DataFrame` | `src/ml/features.py` | Adds the features (shared by training and prediction) |
-| `get_hourly_weather(start, end) -> DataFrame` | `src/data/weather_api.py` | Hourly temperature/precipitation (past and forecast) |
 | `compare_modes(best, transit, parking_hours, priority) -> dict` | `src/recommendation/mode_compare.py` | `{"car": {...}, "transit": {...}, "recommendation": "car" \| "transit" \| None}` (fields: `src/models.py`) |
 | `build_candidates(start, ziel, departure=None) -> DataFrame` | `src/recommendation/candidates.py` | One row per garage: live data, travel times, price, forecast at arrival |
 | `rank_garages(candidates, priority) -> DataFrame` | `src/recommendation/parking_score.py` | Same rows sorted, with `score` and `rank` |
 | `fetch_occupancy() -> list[dict]` | `src/data/parking_api.py` | Raw occupancy per garage: `garage_id`, `name`, `free_spots`, `capacity`, `timestamp` (UTC), `lat`, `lon` |
 | `fetch_garages() -> list[Garage]` | `src/data/parking_api.py` | Garages for the app (cached 60 s, dummy fallback) |
 | `get_transit_options(origin, destination, departure_time) -> dict \| None` | `src/data/transit_api.py` | Best ÖV connection: `duration_min`, `transfers`, `departure`, `arrival`, `sections` (cached 5 min) |
-| `get_drive_time(origin, destination) -> float` | `src/data/routing.py` | Driving minutes (haversine estimate; pluggable provider) |
+| `get_drives(origin, destinations) -> list[(km, min)]` | `src/data/routing.py` | Drives to many destinations at once (OpenRouteService with a key, otherwise estimated) |
 | `geocode(address) -> (lat, lon) \| None` | `src/data/geocoding.py` | Coordinates of an address in Switzerland (Nominatim, cached, max. 1 request/s) |
 | `load_history(garage_id=None, since=None) -> DataFrame` | `src/data/database.py` | Historical occupancy from SQLite |
 
@@ -208,7 +198,7 @@ Changing one of these signatures? Tell the team and update `tests/test_interface
 
 | Area | Folder(s) | Responsible |
 |---|---|---|
-| Data sources & APIs | `src/data/parking_api.py`, `transit_api.py`, `weather_api.py`, `routing.py`, `geocoding.py` | Person A |
+| Data sources & APIs | `src/data/parking_api.py`, `transit_api.py`, `routing.py`, `geocoding.py` | Person A |
 | Database & historical data | `src/data/database.py`, `download_history.py`, `data/` | Person B |
 | Machine learning | `src/ml/`, `models/`, `notebooks/` | Person C |
 | Recommendation logic | `src/recommendation/` | Person D |

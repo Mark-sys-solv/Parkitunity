@@ -16,13 +16,18 @@ from src.ui import backend
 from src.ui.charts import mode_chart_data
 from src.ui.map_view import (
     DESTINATION_MARKER,
+    MAP_KEY,
     MAX_ZOOM,
     OVER_BUDGET_COLOR,
+    PICK_LAYER,
+    PICK_MODE_KEY,
     START_MARKER,
+    apply_map_pick,
     fit_zoom,
     garage_table,
     hex_to_rgba,
     map_data,
+    make_pick_grid,
 )
 from src.ui.navigation import google_maps_url
 from src.ui.styles import CSS
@@ -283,3 +288,44 @@ def test_css_has_no_tag_like_text() -> None:
     """st.html deletes the whole style block if its text contains "<" + letter (e.g. "<key>" in a comment)."""
     inner = CSS.strip().removeprefix("<style>").removesuffix("</style>")
     assert "<" not in inner
+
+
+def test_pick_grid_covers_zurich_evenly() -> None:
+    grid = make_pick_grid((47.36, 47.38, 8.52, 8.55), 150)
+    lat_min, lat_max = grid["lat"].min(), grid["lat"].max()
+    assert lat_min == 47.36 and lat_max < 47.38
+    # Neighbouring dots are about 150 m apart in both directions.
+    lat_gap = np.diff(np.sort(grid["lat"].unique())).mean() * 111_320
+    lon_gap = np.diff(np.sort(grid["lon"].unique())).mean() * 111_320 * np.cos(np.radians(47.37))
+    assert 140 < lat_gap < 160 and 140 < lon_gap < 160
+    assert geocoding.parse_coordinates("47.37012, 8.53910") == (47.37012, 8.5391)
+
+
+def _clicked(objects: dict) -> dict:
+    """Session state as the map leaves it after a click."""
+    return {MAP_KEY: {"selection": {"indices": {}, "objects": objects}}}
+
+
+def test_map_click_sets_destination_and_ends_pick_mode() -> None:
+    state = _clicked({PICK_LAYER: [{"lat": 47.37012, "lon": 8.5391}]})
+    state |= {PICK_MODE_KEY: "destination_query", "destination_query": "Paradeplatz, Zürich"}
+    apply_map_pick(state)
+    assert state["destination_query"] == "47.37012, 8.53910"
+    assert state[PICK_MODE_KEY] is None
+
+
+def test_map_click_without_pick_mode_or_on_garage_changes_nothing() -> None:
+    garage_click = _clicked({"garages": [{"garage_id": "a"}]}) | {PICK_MODE_KEY: "origin_query", "origin_query": "x"}
+    apply_map_pick(garage_click)
+    assert garage_click["origin_query"] == "x" and garage_click[PICK_MODE_KEY] == "origin_query"
+    no_mode = _clicked({PICK_LAYER: [{"lat": 47.0, "lon": 8.0}]}) | {PICK_MODE_KEY: None, "origin_query": "x"}
+    apply_map_pick(no_mode)
+    assert no_mode["origin_query"] == "x"
+
+
+def test_app_runs_in_pick_mode(offline_app: AppTest) -> None:
+    at = offline_app.run()
+    at.session_state[PICK_MODE_KEY] = "origin_query"
+    at.run()
+    assert not at.exception
+    assert any("Startpunkt zu setzen" in c.value for c in at.main.caption)

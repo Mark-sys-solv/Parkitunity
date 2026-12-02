@@ -15,8 +15,6 @@ Search results are © OpenStreetMap contributors (ODbL); the app shows this
 attribution in its footer.
 """
 
-from __future__ import annotations
-
 import logging
 import threading
 import time
@@ -29,7 +27,9 @@ from src import config
 logger = logging.getLogger(__name__)
 
 MIN_SECONDS_BETWEEN_REQUESTS = 1.0  # policy: "an absolute maximum of 1 request per second"
-_rate_lock = threading.Lock()  # several app users may search at the same time
+# Several app users may search at the same time. The lock makes them wait for
+# each other, so that two requests never leave at the same moment.
+_rate_lock = threading.Lock()
 _last_request = 0.0  # time of our last request (time.monotonic)
 
 
@@ -54,8 +54,8 @@ def geocode(address: str) -> tuple[float, float] | None:
         return coords
     try:
         return _lookup(text.lower())  # lower case: "Paradeplatz" and "paradeplatz" share a cache entry
-    except (requests.RequestException, ValueError, KeyError) as exc:
-        logger.warning("Address search for %r failed: %s", text, exc)
+    except (requests.RequestException, ValueError, KeyError) as error:
+        logger.warning("Address search for %r failed: %s", text, error)
         return None
 
 
@@ -90,7 +90,9 @@ def _lookup(query: str) -> tuple[float, float] | None:
 def user_agent() -> str:
     """Our own User-Agent: project name and (if configured) a contact address."""
     contact = config.NOMINATIM_CONTACT.strip()
-    return f"Parkitunity/0.1 (university project{'; ' + contact if contact else ''})"
+    if contact:
+        return f"Parkitunity/0.1 (university project; {contact})"
+    return "Parkitunity/0.1 (university project)"
 
 
 def parse_coordinates(text: str) -> tuple[float, float] | None:
@@ -109,8 +111,8 @@ def parse_coordinates(text: str) -> tuple[float, float] | None:
 
 def _wait_for_rate_limit() -> None:
     """Sleep so that at least one second lies between two requests."""
-    global _last_request
-    with _rate_lock:
+    global _last_request  # we change the variable defined at the top of this file
+    with _rate_lock:  # only one user at a time runs the next lines
         wait = MIN_SECONDS_BETWEEN_REQUESTS - (_now() - _last_request)
         if wait > 0:
             _sleep(wait)

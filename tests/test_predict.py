@@ -103,7 +103,7 @@ def _fake_measurement(monkeypatch: pytest.MonkeyPatch, free: float, minutes_old:
     history = pd.DataFrame({"timestamp": [now - pd.Timedelta(minutes=minutes_old)], "garage_id": [GARAGE],
                             "free_spots": [free], "capacity": [np.nan]})
     monkeypatch.setattr(predict, "_now", lambda: now)
-    monkeypatch.setattr(predict, "_history", lambda gid: (history,))
+    monkeypatch.setattr(predict, "_history", lambda gid: history)
     return now
 
 
@@ -117,7 +117,7 @@ def test_forecast_starts_at_the_measurement_and_reaches_the_model(use_trained, m
 
 def test_no_forecast_for_old_measurements_and_unknown_garages(use_trained, monkeypatch: pytest.MonkeyPatch) -> None:
     now = _fake_measurement(monkeypatch, 100.0, minutes_old=120)
-    old = predict._history(GARAGE)[0]
+    old = predict._history(GARAGE)
     assert predict._forecast_in_1h(old, GARAGE, now) is None
     fresh = old.assign(timestamp=now)
     assert predict._forecast_in_1h(fresh, GARAGE, now) is not None

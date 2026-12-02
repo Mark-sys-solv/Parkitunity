@@ -17,7 +17,7 @@ from src.recommendation.mode_compare import (
     transit_option,
 )
 from src.ui.backend import TZ
-from src.ui.mode_cards import footnote, savings_items, short_place, transfers_text
+from src.ui.mode_cards import car_time_text, footnote, savings_items, short_place, transfers_text, transit_time_text
 
 DEPARTURE = datetime(2026, 11, 24, 14, 0, tzinfo=TZ)
 DEST = Location(47.3697, 8.5391, "Paradeplatz")
@@ -132,3 +132,13 @@ def test_texts(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "Parkdauer von 2.5 Stunden" in footnote(2.5) and "vorläufige Platzhalter" in footnote(2.5)
     monkeypatch.setattr(config, "USE_PLACEHOLDER_PRICES", False)
     assert "Platzhalter" not in footnote(2)
+
+
+def test_time_breakdown_texts_add_up() -> None:
+    car = {"available": True, "total_min": 20, "cost_chf": 10.0, "garage": {"walk_min": 4}}
+    assert car_time_text(car, estimated=True) == "16 Min. Fahrt + 4 Min. zu Fuss · geschätzt, ohne Verkehr"
+    assert car_time_text(car, estimated=False).endswith("ohne Live-Verkehr")
+    transit = {"available": True, "total_min": 22, "wait_min": 4, "cost_chf": 8.8, "transfers": 1}
+    assert transit_time_text(transit) == "18 Min. Fahrt + 4 Min. Warten"
+    assert transit_time_text(transit | {"wait_min": 0}) == "Abfahrt sofort"
+    assert "Google Maps rechnet ab jetzt" in footnote(2)

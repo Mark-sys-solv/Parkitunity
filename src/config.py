@@ -3,8 +3,6 @@
 Secrets are read from a local ``.env`` file (see ``.env.example``).
 """
 
-from __future__ import annotations
-
 import os
 from pathlib import Path
 
@@ -40,7 +38,8 @@ DOCS_DIR: Path = ROOT_DIR / "docs"
 # Synthetic development data (see notebooks/generate_synthetic_data.py). Never mix with real data.
 SYNTHETIC_DB_PATH: Path = DATA_DIR / "synthetic.db"
 
-# Historical occupancy from ParkenDD (written by src/data/download_history.py).
+# Historical occupancy from ParkenDD (written by src/data/download_history.py; the
+# folders are created by the script).
 HISTORY_CSV_PATH: Path = PROCESSED_DATA_DIR / "history.csv"
 GARAGES_CSV_PATH: Path = DATA_DIR / "garages.csv"
 
@@ -56,23 +55,29 @@ NOMINATIM_CONTACT: str = os.getenv("NOMINATIM_CONTACT", "")
 # Prefer results in the Zurich area: lon_left, lat_top, lon_right, lat_bottom.
 NOMINATIM_VIEWBOX: str = "8.35,47.50,8.75,47.25"
 GEOCODING_CACHE_TTL_S: int = 7 * 24 * 3600  # addresses rarely move – cache for a week
-WEATHER_API_URL: str = "https://api.open-meteo.com/v1/forecast"  # ~3 months back to 16 days ahead
-WEATHER_ARCHIVE_URL: str = "https://archive-api.open-meteo.com/v1/archive"  # older data
-ROUTING_API_KEY: str | None = os.getenv("ROUTING_API_KEY")
-ROUTING_PROVIDER: str = os.getenv("PARKITUNITY_ROUTING_PROVIDER", "haversine")
+# Real driving times from OpenRouteService if a key is set in .env, otherwise an estimate.
+ROUTING_API_KEY: str = os.getenv("ROUTING_API_KEY", "")
+# Matrix API: start -> all garages in ONE request (free plan: 40 requests/minute, 500/day).
+# https://openrouteservice.org/dev/#/api-docs/v2/matrix/{profile}/post
+OPENROUTESERVICE_MATRIX_URL: str = "https://api.openrouteservice.org/v2/matrix/driving-car"
 
 # --- HTTP / caching ------------------------------------------------------------
 REQUEST_TIMEOUT_S: int = 10
 PARKING_TIMEOUT_S: int = 15  # ParkenDD regularly needs ~5 s to respond
 PARKING_CACHE_TTL_S: int = 60  # live data in the app is refreshed at most once a minute
 TRANSIT_CACHE_TTL_S: int = 300
+ROUTING_CACHE_TTL_S: int = 3600  # roads do not change – the same route is asked at most once an hour
 USER_AGENT: str = "Parkitunity/0.1 (university project)"
 
 # --- Domain constants --------------------------------------------------------
 ZURICH_CENTER: tuple[float, float] = (47.3769, 8.5417)  # (lat, lon)
 ZURICH_TZ: str = "Europe/Zurich"
+# Choosing start or destination by clicking the map: an invisible grid of clickable dots
+# (a click returns the nearest dot). Area: city of Zurich (lat_min, lat_max, lon_min, lon_max).
+MAP_PICK_BOUNDS: tuple[float, float, float, float] = (47.32, 47.44, 8.44, 8.63)
+MAP_PICK_STEP_M: int = 150  # distance between the dots = precision of a click (~8,500 dots)
 
-# Drive-time heuristic used by routing.HaversineProvider.
+# Estimated driving time (used without a routing API key, see routing.estimate_drive).
 ROAD_FACTOR: float = 1.4  # straight-line distance -> approx. road distance
 AVG_CITY_SPEED_KMH: float = 25.0
 
@@ -85,7 +90,7 @@ FORECAST_HORIZON_MIN: int = 60  # the model predicts free spots this many minute
 # Extra models for later arrivals (minutes ahead, multiples of FEATURE_FREQ_MIN). Between two
 # of them (and between the 1-hour model and the first one) predict_free blends smoothly, so
 # e.g. at 90 min the 1-hour and the 2-hour model count half each. Measured on 5 weeks of real
-# data, models for these horizons beat the "typical week" rule from 2 hours on (see GENAI_LOG.md).
+# data, models for these horizons beat the "typical week" rule from 2 hours on.
 LONG_HORIZONS_MIN: list[int] = [120, 180, 240, 360]
 FORECAST_CURVE_HOURS: int = 6  # length of the forecast chart
 FORECAST_CURVE_MAX_HOURS: int = 24  # ... if the arrival is later than that

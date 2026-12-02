@@ -1,7 +1,5 @@
 """Sidebar with the trip inputs."""
 
-from __future__ import annotations
-
 from datetime import datetime, timedelta
 from typing import TypedDict
 
@@ -89,18 +87,18 @@ def render_sidebar() -> TripInputs:
         st.subheader("Vergleich")
         show_transit = st.toggle("ÖV-Vergleich anzeigen", value=True)
 
-    return TripInputs(
-        origin_query=st.session_state["origin_query"],
-        destination_query=st.session_state["destination_query"],
-        origin=origin,
-        destination=destination,
-        departure_time=departure,
-        max_price_chf=max_price,
-        max_walk_min=max_walk,
-        enough_spots=enough_spots,
-        parking_hours=parking_hours,
-        show_transit=show_transit,
-    )
+    return {
+        "origin_query": st.session_state["origin_query"],
+        "destination_query": st.session_state["destination_query"],
+        "origin": origin,
+        "destination": destination,
+        "departure_time": departure,
+        "max_price_chf": max_price,
+        "max_walk_min": max_walk,
+        "enough_spots": enough_spots,
+        "parking_hours": parking_hours,
+        "show_transit": show_transit,
+    }
 
 
 def _find(key: str, what: str) -> Location | None:
@@ -123,8 +121,9 @@ def _find(key: str, what: str) -> Location | None:
 def reset_departure_time() -> None:
     """Set the departure to now, rounded up to the next 5 minutes."""
     current = backend.now()
+    # Add almost 5 minutes and cut off the seconds, then go back to the last multiple of 5.
     rounded = (current + timedelta(minutes=4, seconds=59)).replace(second=0, microsecond=0)
-    rounded -= timedelta(minutes=rounded.minute % 5)
+    rounded = rounded - timedelta(minutes=rounded.minute % 5)
     st.session_state["departure_date"] = rounded.date()
     st.session_state["departure_clock"] = rounded.time().replace(tzinfo=None)
 
@@ -132,6 +131,7 @@ def reset_departure_time() -> None:
 def _init_state() -> None:
     """Defaults live in session state so callbacks can change widget values."""
     for key, value in _DEFAULTS.items():
-        st.session_state.setdefault(key, value)
+        if key not in st.session_state:
+            st.session_state[key] = value
     if "departure_date" not in st.session_state:
         reset_departure_time()

@@ -5,11 +5,8 @@ caches results across reruns (``st.cache_data``). Placeholder prices are
 switched in ``config.USE_PLACEHOLDER_PRICES``.
 """
 
-from __future__ import annotations
-
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -24,10 +21,10 @@ from src.recommendation.mode_compare import NO_TRANSIT, transit_option
 
 TZ = ZoneInfo(config.ZURICH_TZ)
 
-Status = Literal["good", "tight", "full"]
-STATUS_LABELS: dict[Status, str] = {"good": "Gut verfügbar", "tight": "Wird knapp", "full": "Fast voll"}
+# The three traffic-light states: "good", "tight" and "full".
+STATUS_LABELS = {"good": "Gut verfügbar", "tight": "Wird knapp", "full": "Fast voll"}
 # Fixed status colours (always shown together with the label, never alone).
-STATUS_COLORS: dict[Status, str] = {"good": "#0ca30c", "tight": "#fab219", "full": "#d03b3b"}
+STATUS_COLORS = {"good": "#0ca30c", "tight": "#fab219", "full": "#d03b3b"}
 
 
 # --- Time & formatting helpers -------------------------------------------------
@@ -42,14 +39,18 @@ def display_name(name: str, garage_id: str) -> str:
     """"Parkhaus Urania" instead of ParkenDD's bare "Urania"."""
     if name.lower().startswith("park"):
         return name
-    return f"{'Parkplatz' if 'parkplatz' in garage_id else 'Parkhaus'} {name}"
+    if "parkplatz" in garage_id:
+        return f"Parkplatz {name}"
+    return f"Parkhaus {name}"
 
 
-def availability(free: int) -> Status:
-    """Traffic-light status of a number of free spots (thresholds: config)."""
+def availability(free: int) -> str:
+    """Traffic-light status of a number of free spots: "good", "tight" or "full" (thresholds: config)."""
     if free >= config.FREE_GREEN_FROM:
         return "good"
-    return "tight" if free >= config.FREE_ORANGE_FROM else "full"
+    if free >= config.FREE_ORANGE_FROM:
+        return "tight"
+    return "full"
 
 
 def prices_are_placeholders() -> bool:
@@ -69,22 +70,23 @@ def uses_synthetic_db() -> bool:
 def geocode(query: str) -> Location | None:
     """Resolve an address, place name or ``"lat, lon"`` (Nominatim, cached); ``None`` if unknown."""
     coords = geocoding.geocode(query)
-    return Location(*coords, name=query.strip()) if coords is not None else None
+    if coords is None:
+        return None
+    return Location(coords[0], coords[1], name=query.strip())
 
 
 # --- Cached backend calls --------------------------------------------------------
 
 
+# @st.cache_data: Streamlit remembers the result for the same arguments (here for 60 seconds),
+# so the page does not calculate everything again after every click.
 @st.cache_data(ttl=60, show_spinner=False)
-def candidates(
-    dest_lat: float,
-    dest_lon: float,
-    departure_iso: str,
-    origin_lat: float | None = None,
-    origin_lon: float | None = None,
-) -> pd.DataFrame:
+def candidates(dest_lat: float, dest_lon: float, departure_iso: str,
+               origin_lat: float | None = None, origin_lon: float | None = None) -> pd.DataFrame:
     """All garages for the trip (``build_candidates``, without price limit)."""
-    origin = Location(origin_lat, origin_lon) if origin_lat is not None and origin_lon is not None else None
+    origin = None
+    if origin_lat is not None and origin_lon is not None:
+        origin = Location(origin_lat, origin_lon)
     return build_candidates(origin, Location(dest_lat, dest_lon), datetime.fromisoformat(departure_iso))
 
 
