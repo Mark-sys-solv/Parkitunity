@@ -50,8 +50,7 @@ class TransitOption(TypedDict):
     available: bool  # False: API down or no connection found
     total_min: int | None  # waiting for the first departure + travel time, one way
     wait_min: int | None
-    cost_chf: float | None  # tickets there and back
-    transfers: int | None
+    transfers: int | None  # no price: the app compares only the travel time
 
 
 class ModeComparison(TypedDict):

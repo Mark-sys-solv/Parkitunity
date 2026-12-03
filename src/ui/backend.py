@@ -18,13 +18,17 @@ from src.ml import predict
 from src.models import Location, TransitOption
 from src.recommendation.candidates import build_candidates
 from src.recommendation.mode_compare import NO_TRANSIT, transit_option
+from src.ui import theme
+from src.ui.language import tr
 
 TZ = ZoneInfo(config.ZURICH_TZ)
 
-# The three traffic-light states: "good", "tight" and "full".
-STATUS_LABELS = {"good": "Gut verfügbar", "tight": "Wird knapp", "full": "Fast voll"}
-# Fixed status colours (always shown together with the label, never alone).
-STATUS_COLORS = {"good": "#0ca30c", "tight": "#fab219", "full": "#d03b3b"}
+# The three traffic-light states "good", "tight" and "full" -> (German label, English label).
+STATUS_LABELS = {
+    "good": ("Gut verfügbar", "Plenty of space"),
+    "tight": ("Wird knapp", "Getting tight"),
+    "full": ("Fast voll", "Almost full"),
+}
 
 
 # --- Time & formatting helpers -------------------------------------------------
@@ -51,6 +55,25 @@ def availability(free: int) -> str:
     if free >= config.FREE_ORANGE_FROM:
         return "tight"
     return "full"
+
+
+def status_color(status: str) -> str:
+    """Colour of a traffic-light state in the light or dark palette (theme.py).
+
+    The colour is always shown together with the label, never alone.
+    """
+    palette = theme.colors()
+    if status == "good":
+        return palette["available"]
+    if status == "tight":
+        return palette["limited"]
+    return palette["unavailable"]
+
+
+def status_label(status: str) -> str:
+    """Label of a traffic-light state in the chosen language, e.g. "good" -> "Gut verfügbar"."""
+    german, english = STATUS_LABELS[status]
+    return tr(german, english)
 
 
 def prices_are_placeholders() -> bool:

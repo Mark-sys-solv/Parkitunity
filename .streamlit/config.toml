@@ -1,8 +1,62 @@
-# Calm blue accent instead of Streamlit's default red.
-# Light/dark sections keep the automatic theme switch working.
+# Parkitunity theme: a calm dark palette and a light palette ("white mode").
+# The same colours are used in Python (src/ui/theme.py) for the map, the charts and
+# the small HTML parts. If you change a colour here, change it there too.
+#
+# Because both [theme.light] and [theme.dark] exist, the page follows the setting of the
+# device (light or dark). The sun / moon button in the navigation bar switches by hand.
 
-[theme.light]
-primaryColor = "#2a78d6"
+[theme]
+# Settings shared by both palettes (no "base": the light and dark sections choose it).
+linkUnderline = false
+showWidgetBorder = true
+# Inter from Google Fonts; the browser falls back to its own sans-serif font if it cannot load.
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+baseFontSize = 15
+headingFontWeights = [700, 650, 600, 600, 600, 600]
+baseRadius = "12px"
+buttonRadius = "10px"
+paddingTop = "1rem"
 
 [theme.dark]
-primaryColor = "#3987e5"
+primaryColor = "#3678F5"             # blue accent: buttons, selection, recommendation
+backgroundColor = "#111318"          # page
+secondaryBackgroundColor = "#1C1F26" # cards, inputs, expanders
+textColor = "#F5F5F5"
+borderColor = "#2D313A"
+linkColor = "#6E9BF7"                # a lighter blue, easier to read as text on the dark page
+# Status colours (alerts, badges) in the colours of the parking availability.
+greenColor = "#6CD3A5"
+orangeColor = "#EAB56A"
+yellowColor = "#EAB56A"
+redColor = "#E57373"
+blueColor = "#3678F5"
+grayColor = "#9CA3AF"
+chartCategoricalColors = ["#3678F5", "#6CD3A5", "#EAB56A", "#E57373", "#9CA3AF"]
+dataframeBorderColor = "#2D313A"
+dataframeHeaderBackgroundColor = "#1C1F26"
+
+[theme.light]
+# Darker shades of the same colours, so text stays readable on the white page.
+primaryColor = "#2563EB"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F6F8"
+textColor = "#111318"
+borderColor = "#E3E6EB"
+linkColor = "#1D4ED8"
+greenColor = "#15803D"
+orangeColor = "#B45309"
+yellowColor = "#B45309"
+redColor = "#DC2626"
+blueColor = "#2563EB"
+grayColor = "#6B7280"
+chartCategoricalColors = ["#2563EB", "#15803D", "#B45309", "#DC2626", "#6B7280"]
+dataframeBorderColor = "#E3E6EB"
+dataframeHeaderBackgroundColor = "#F5F6F8"
+
+[client]
+# Hide the developer items (Deploy, Rerun, ...) in the top bar: the page is for drivers.
+toolbarMode = "minimal"
+
+[server]
+# The files in the folder "static" (the logo) can be loaded by the page at app/static/<file name>.
+enableStaticServing = true

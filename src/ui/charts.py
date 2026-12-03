@@ -1,7 +1,8 @@
-"""Bar charts car vs. public transport (``st.vega_lite_chart``).
+"""Bar chart car vs. public transport (``st.vega_lite_chart``).
 
-The ``*_data`` functions prepare a small pandas table (easy to test), the
-``render_*`` functions show it.
+``mode_chart_data`` prepares a small pandas table (easy to test),
+``render_mode_comparison`` shows it. Only the travel time is compared: the
+public transport price is not shown (it is only a rough estimate).
 """
 
 import numpy as np
@@ -9,61 +10,64 @@ import pandas as pd
 import streamlit as st
 
 from src.models import ModeComparison
+from src.ui import theme
+from src.ui.language import tr
 
-BAR_COLOR = "#2a78d6"  # one colour for both bar charts: the axis names the mode
-
-
-# --- Car vs. public transport -----------------------------------------------------------
+CHART_HEIGHT_PX = 110  # two horizontal bars
 
 
 def mode_chart_data(comparison: ModeComparison) -> pd.DataFrame:
-    """One row per mode: total time (one way, minutes) and cost (there and back, CHF).
+    """One row per mode: ``option`` (its name) and ``minutes`` (total time, one way).
 
     Unavailable options (no garage / no connection) get NaN, so no bar is drawn.
     """
-    rows = {}
-    for label, option in [("Auto", comparison["car"]), ("ÖV", comparison["transit"])]:
+    options = []
+    minutes = []
+    for label, option in [(tr("Auto", "Car"), comparison["car"]), (tr("ÖV", "Public transport"), comparison["transit"])]:
+        options.append(label)
         if option["available"]:
-            rows[label] = {"Minuten": option["total_min"], "CHF": option["cost_chf"]}
+            minutes.append(option["total_min"])
         else:
-            rows[label] = {"Minuten": np.nan, "CHF": np.nan}  # NaN = no bar
-    return pd.DataFrame.from_dict(rows, orient="index")  # orient="index": one row per mode
+            minutes.append(np.nan)  # NaN = no bar
+    return pd.DataFrame({"option": options, "minutes": minutes})
 
 
-def _render_bars(table: pd.DataFrame, column: str) -> None:
-    """Upright bar chart of one column.
-
-    Not ``st.bar_chart``: that one turns the labels "Auto" and "ÖV" by 90 degrees.
-    """
-    data = table[[column]].rename_axis("Option").reset_index()  # the row names become a column "Option"
-    spec = {
-        "mark": {"type": "bar", "color": BAR_COLOR},
-        "encoding": {
-            "x": {"field": "Option", "type": "nominal", "title": None, "axis": {"labelAngle": 0}},
-            "y": {"field": column, "type": "quantitative", "title": None},
-            "tooltip": [{"field": "Option", "type": "nominal"}, {"field": column, "type": "quantitative"}],
-        },
-    }
-    st.vega_lite_chart(data, spec, height=250)
+def comparison_text(comparison: ModeComparison) -> str:
+    """The exact numbers below the chart, e.g. "**Auto:** 16 min · CHF 12.40 | **ÖV:** 22 min"."""
+    car = comparison["car"]
+    transit = comparison["transit"]
+    if car["available"]:
+        car_text = f"**{tr('Auto', 'Car')}:** {car['total_min']} min · CHF {car['cost_chf']:.2f}"
+    else:
+        car_text = f"**{tr('Auto', 'Car')}:** {tr('kein Parkhaus', 'no car park')}"
+    if transit["available"]:
+        transit_text = f"**{tr('ÖV', 'Public transport')}:** {transit['total_min']} min"
+    else:
+        transit_text = f"**{tr('ÖV', 'Public transport')}:** {tr('keine Verbindung', 'no connection')}"
+    return car_text + " &nbsp;|&nbsp; " + transit_text
 
 
 def render_mode_comparison(comparison: ModeComparison) -> None:
-    """Two small bar charts (time and cost) plus the exact numbers as text."""
-    table = mode_chart_data(comparison)
-    time_col, cost_col = st.columns(2)
-    with time_col:
-        st.caption("Gesamtzeit (einfach), min")
-        _render_bars(table, "Minuten")
-    with cost_col:
-        st.caption("Kosten (hin & zurück), CHF")
-        _render_bars(table, "CHF")
+    """A horizontal bar chart of the travel times plus the exact numbers as text.
 
-    lines = []
-    for label, missing in [("Auto", "kein Parkhaus"), ("ÖV", "keine Verbindung")]:
-        minutes = table.loc[label, "Minuten"]
-        chf = table.loc[label, "CHF"]
-        if np.isnan(minutes):
-            lines.append(f"**{label}:** {missing}")
-        else:
-            lines.append(f"**{label}:** {minutes:.0f} min · CHF {chf:.2f}")
-    st.markdown(" &nbsp;|&nbsp; ".join(lines))
+    Not ``st.bar_chart``: with ``st.vega_lite_chart`` we can choose the axis titles and the tooltip.
+    """
+    spec = {
+        # Thin bars with rounded ends; "size" is the thickness of a bar in pixels.
+        "mark": {"type": "bar", "color": theme.colors()["accent"],  # one colour for both bars: the axis names the mode
+                  "size": 14, "cornerRadiusEnd": 4},
+        "encoding": {
+            "y": {"field": "option", "type": "nominal", "title": None, "sort": None},  # sort None: car first
+            "x": {"field": "minutes", "type": "quantitative", "title": None,
+                  "axis": {"tickCount": 5, "grid": False}},
+            "tooltip": [
+                {"field": "option", "type": "nominal", "title": "Option"},  # the same word in both languages
+                {"field": "minutes", "type": "quantitative", "title": tr("Minuten", "Minutes")},
+            ],
+        },
+    }
+    chart_col, _ = st.columns([3, 2])  # not wider than needed for two bars
+    with chart_col:
+        st.caption(tr("Gesamtzeit (einfach), min", "Total time (one way), min"))
+        st.vega_lite_chart(mode_chart_data(comparison), spec, height=CHART_HEIGHT_PX)
+        st.markdown(comparison_text(comparison))

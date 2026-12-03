@@ -34,20 +34,47 @@ python -m src.ml.train                   # train the occupancy model (see below)
 ## App (UI)
 
 ```
-Sidebar: start point · destination (addresses, found via Nominatim) · departure time · max. price/h ·
-         public transport toggle
-Top:     "Was ist dir wichtig?" (priority) · top 3 garages as cards · car and public transport side by side with
-         savings and buttons to Google Maps (driving to the garage, transit to the destination)
-Middle:  map (st.pydeck_chart) – garages coloured by predicted availability, recommendation = bigger dot,
-         destination = black dot; details of all garages in a table below
-Bottom:  forecast for the selected garage (next 6 h, with the arrival) · car vs. public transport as bars
+Top:      navigation bar (logo, links Map / Forecast / About, light / dark switch (sun or moon), language
+          switch DE | EN; English is the default) ·
+          hero "Less searching. More arriving." · search bar: from · to (addresses, found via Nominatim, or
+          coordinates) · date · departure time · "Find parking" (a form: the trip is recalculated when it is
+          pressed) · "Leave now" · "Options" popover: max. price/h, parking time, max. walk, enough free
+          spaces, public transport toggle
+Results:  map (st.pydeck_chart, 60 %) – light or dark map like the page, garages coloured by predicted
+          availability, recommendation = bigger dot, selected garage = blue ring, start = ring, destination =
+          target (white on the dark map, black on the light one); start or
+          destination can be set by clicking the map
+          next to it (40 %): priority (Balanced / Fastest / Cheapest / Most spaces) · top 3 garages as
+          cards (availability at arrival, walk, price, "Details" selects the garage) · one sentence on whether car
+          or public transport is faster
+Details:  tabs: forecast for the selected garage (next 6 h, with the arrival) · car and public transport side by
+          side with time savings, buttons to Google Maps and bars · table of all garages
+Footer:   logo, what the app does and the data sources
 ```
+
+The logo is in the folder `static/`: `logo-light-mode.png` (navy letters, for the white page),
+`logo-dark-mode.png` (the same logo with light letters, for the dark page) and `icon.png` (the "P" alone, shown
+in the browser tab). `header.logo_html()` picks the file that suits the theme. Streamlit serves this folder at
+`app/static/…` because `.streamlit/config.toml` sets `[server] enableStaticServing = true`.
+
+The look is set in two places: `.streamlit/config.toml` (Streamlit theme: a dark and a light palette in
+`[theme.dark]` and `[theme.light]`, Inter font, radii) and `src/ui/styles.py` (the few CSS rules the theme
+cannot do). The colours are listed once more in `src/ui/theme.py` (`DARK` and `LIGHT`) for the CSS, the map
+and the charts; change a colour in both files (a test checks that they match).
+
+Light or dark: without a choice the page follows the setting of the device. The sun / moon button reloads
+the page with `?embed_options=light_theme` (or `dark_theme`), a URL parameter Streamlit reads itself; the
+language and the two addresses go along in the address, so the search stays filled in. Python learns the
+shown theme from `st.context.theme.type`.
 
 | File | Content |
 |---|---|
 | `app.py` | Layout only |
+| `src/ui/language.py` | Language switch; every text is written as `tr("German", "English")`; English is the default (`DEFAULT_LANGUAGE`) |
+| `static/` | Logo (light and dark version) and browser tab icon |
 | `src/ui/backend.py` | All backend calls, cached with `st.cache_data` |
-| `src/ui/sidebar.py`, `priority.py`, `map_view.py`, `charts.py`, `mode_cards.py`, `forecast.py` | UI components (`st.radio`, `st.pydeck_chart`, `st.altair_chart`, `st.vega_lite_chart`; pydeck and Altair come with Streamlit) |
+| `src/ui/theme.py`, `styles.py` | Colours and CSS |
+| `src/ui/header.py`, `search.py`, `priority.py`, `garage_cards.py`, `map_view.py`, `forecast.py`, `mode_cards.py`, `charts.py` | UI components (`st.form`, `st.segmented_control`, `st.pydeck_chart`, `st.altair_chart`, `st.vega_lite_chart`; pydeck and Altair come with Streamlit) |
 
 **Placeholders still in use** (each is one switch, the return formats are final):
 
@@ -76,11 +103,11 @@ price limit are not ranked and only shown in grey.
 
 ```
 car:     time = drive + walk             costs = 2 x km x cost per km + price per hour x length of stay
-transit: time = waiting + travel time    costs = 2 x ticket (simplified)
+transit: time = waiting + travel time    (no price: reliable ticket prices depend on zones, Halbtax, GA, …)
 ```
 
-The priority decides: fastest = shorter time, cheapest = lower costs, otherwise both count half (as shares
-of the sum). With a tie or without transit data nothing is recommended. **All assumptions** (speeds, weights, fares, cost per km, …) are commented
+Only the travel time decides: the faster option is recommended. With the same time or without transit
+data nothing is recommended. **All assumptions** (speeds, weights, cost per km, …) are commented
 constants in [src/config.py](src/config.py) under "Recommendation: assumptions".
 
 ## Occupancy forecast (ML)
@@ -164,7 +191,7 @@ src/models.py           Shared data types (Garage, Location, ModeComparison, …
 src/data/               External APIs, SQLite database, history download
 src/ml/                 Features, training, prediction
 src/recommendation/     Garage ranking, car vs. transit comparison
-src/ui/                 Sidebar, map, charts
+src/ui/                 Navigation, search bar, map, cards, charts
 models/                 Trained model file (model.pkl, not in git)
 data/                   SQLite database parkitunity.db (not in git)
 notebooks/              Generator for synthetic test data
@@ -180,7 +207,7 @@ docs/                   Documentation, reports
 | `forecast_curve(garage_id) -> DataFrame` | `src/ml/predict.py` | `timestamp`, `free_pred` for the next 6 h in 15-min steps (via `predict_free`) |
 | `build_table(history) -> DataFrame` | `src/ml/features.py` | One row per garage per 15 min, with target `free_in_1h` |
 | `add_features(table, garages) -> DataFrame` | `src/ml/features.py` | Adds the features (shared by training and prediction) |
-| `compare_modes(best, transit, parking_hours, priority) -> dict` | `src/recommendation/mode_compare.py` | `{"car": {...}, "transit": {...}, "recommendation": "car" \| "transit" \| None}` (fields: `src/models.py`) |
+| `compare_modes(best, transit, parking_hours) -> dict` | `src/recommendation/mode_compare.py` | `{"car": {...}, "transit": {...}, "recommendation": "car" \| "transit" \| None}` (fields: `src/models.py`) |
 | `build_candidates(start, ziel, departure=None) -> DataFrame` | `src/recommendation/candidates.py` | One row per garage: live data, travel times, price, forecast at arrival |
 | `rank_garages(candidates, priority) -> DataFrame` | `src/recommendation/parking_score.py` | Same rows sorted, with `score` and `rank` |
 | `fetch_occupancy() -> list[dict]` | `src/data/parking_api.py` | Raw occupancy per garage: `garage_id`, `name`, `free_spots`, `capacity`, `timestamp` (UTC), `lat`, `lon` |

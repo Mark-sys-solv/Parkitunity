@@ -10,6 +10,7 @@ pydeck is installed automatically together with Streamlit, so it is not an
 extra entry in requirements.txt.
 """
 
+import html
 import math
 
 import pandas as pd
@@ -18,23 +19,20 @@ import streamlit as st
 
 from src.config import MAP_PICK_BOUNDS, MAP_PICK_STEP_M, ZURICH_CENTER
 from src.models import Location
-from src.ui import backend
+from src.ui import backend, theme
+from src.ui.language import tr
 
-OVER_BUDGET_COLOR = "#898781"  # grey: more expensive than the user's limit
-START_COLOR = "#2563eb"  # blue: start point
-DESTINATION_COLOR = "#0b0b0b"  # black: destination
-RING_COLOR = "#ffffff"  # white ring, so start and destination stand out on light and dark maps
+# Colours come from the light or dark palette in theme.py ("marker": start and destination,
+# "background": the gap between the rings of a marker, "accent": the ring of the selected car park).
 
 # Dot sizes are radii in screen pixels.
-GARAGE_SIZE_PX = 4
+GARAGE_SIZE_PX = 5
 RECOMMENDED_SIZE_PX = 8  # the recommended garage gets a bigger dot
-# Start and destination as (colour, radius in pixels), from the outside in.
-START_MARKER = [(RING_COLOR, 10), (START_COLOR, 7)]  # blue dot with a white ring
-DESTINATION_MARKER = [(DESTINATION_COLOR, 10), (RING_COLOR, 7), (DESTINATION_COLOR, 4)]  # target
+SELECTED_RING_PX = 6  # the blue ring is this much bigger than the dot of the selected car park
 
 # Used to choose a zoom level at which all dots fit on the map.
-MAP_HEIGHT_PX = 500  # height of the map
-MAP_HEIGHT_PHONE_PX = 340  # shorter on phones (CSS in styles.py), so the page can still be scrolled past it
+MAP_HEIGHT_PX = 500  # height of the map on laptops, about as tall as the list of cards next to it
+MAP_HEIGHT_PHONE_PX = 380  # shorter on phones (CSS in styles.py), so the page can still be scrolled past it
 MAP_WIDTH_PX = 360  # the real width depends on the screen; a phone is about this wide, so the dots fit there too
 MARGIN_PX = 30  # free space around the outermost dots
 EARTH_CIRCUMFERENCE_M = 40_075_016
@@ -43,14 +41,25 @@ MIN_ZOOM, MAX_ZOOM = 8, 14  # 8 ≈ whole canton, 14 ≈ a few streets
 MAP_KEY = "garage_map"  # widget key of the map (it remembers the clicked garage)
 PICK_MODE_KEY = "map_pick_mode"  # widget key of the toggle "Auf der Karte setzen"
 PICK_LAYER = "pick_grid"  # id of the invisible layer of clickable dots
-# Toggle option (= key of the sidebar text field it fills) -> label.
-PICK_TARGETS = {"origin_query": "Startpunkt", "destination_query": "Ziel"}
+# Toggle option (= key of the search field it fills) -> its icon.
 PICK_ICONS = {"origin_query": ":material/trip_origin:", "destination_query": ":material/flag:"}
 
 
 def is_over_budget(price_per_hour: float, max_price_chf: float) -> bool:
     """True if the hourly price is above the user's limit (an unknown price, NaN, is not)."""
     return price_per_hour > max_price_chf
+
+
+def start_marker() -> list[tuple[str, int]]:
+    """The start point as (colour, radius in pixels), from the outside in: a ring."""
+    palette = theme.colors()
+    return [(palette["marker"], 8), (palette["background"], 5)]
+
+
+def destination_marker() -> list[tuple[str, int]]:
+    """The destination as (colour, radius in pixels), from the outside in: a target."""
+    palette = theme.colors()
+    return [(palette["marker"], 11), (palette["background"], 8), (palette["marker"], 5)]
 
 
 def marker_rows(location: Location, layers: list[tuple[str, int]], name: str) -> list[dict]:
@@ -84,17 +93,17 @@ def map_data(garages: pd.DataFrame, destination: Location | None, recommended_id
 
     Args:
         garages: Rows of ``build_candidates`` or ``rank_garages``.
-        destination: Drawn as a black-and-white target (None = no valid destination).
+        destination: Drawn as a target (None = no valid destination).
         recommended_id: This garage gets a bigger dot.
         max_price_chf: Garages above this hourly rate are grey.
-        origin: Start point, drawn as a blue dot with a white ring (None = unknown).
+        origin: Start point, drawn as a ring (None = unknown).
     """
     rows = []
     for g in garages.to_dict("records"):
         if is_over_budget(g["price_per_hour"], max_price_chf):
-            color = OVER_BUDGET_COLOR
+            color = theme.colors()["over_budget"]
         else:
-            color = backend.STATUS_COLORS[backend.availability(g["free_at_arrival"])]
+            color = backend.status_color(backend.availability(g["free_at_arrival"]))
         if g["garage_id"] == recommended_id:
             size = RECOMMENDED_SIZE_PX
         else:
@@ -109,9 +118,9 @@ def map_data(garages: pd.DataFrame, destination: Location | None, recommended_id
         })
     # Start and destination come last, so they are drawn on top of the garages.
     if origin is not None:
-        rows = rows + marker_rows(origin, START_MARKER, "Startpunkt")
+        rows = rows + marker_rows(origin, start_marker(), tr("Startpunkt", "Start"))
     if destination is not None:
-        rows = rows + marker_rows(destination, DESTINATION_MARKER, "Ziel")
+        rows = rows + marker_rows(destination, destination_marker(), tr("Ziel", "Destination"))
     if not rows:
         # Nothing to show: one invisible dot keeps the map centred on Zurich.
         rows.append({"lat": ZURICH_CENTER[0], "lon": ZURICH_CENTER[1], "color": "#00000000", "size": 1,
@@ -132,14 +141,15 @@ def fit_zoom(data: pd.DataFrame) -> float:
     """Zoom level at which all dots fit on the map.
 
     The middle of all dots is the centre of the map; the zoom is chosen so
-    that start, destination and all garages are visible.
+    that start, destination and all garages are visible on a laptop (and
+    nearly so on a phone, where the map is shorter).
     """
     lat = data["lat"].mean()
     height_m = (data["lat"].max() - data["lat"].min()) * METRES_PER_DEGREE
     width_m = (data["lon"].max() - data["lon"].min()) * METRES_PER_DEGREE * math.cos(math.radians(lat))
     # Metres per pixel we need so that everything fits (at least 1, for a single dot).
-    # The phone height is used, so the dots fit on the shorter phone map as well.
-    needed = max(height_m / (MAP_HEIGHT_PHONE_PX - 2 * MARGIN_PX), width_m / (MAP_WIDTH_PX - 2 * MARGIN_PX), 1.0)
+    # The phone width is used, so the dots fit on a narrow phone map as well.
+    needed = max(height_m / (MAP_HEIGHT_PX - 2 * MARGIN_PX), width_m / (MAP_WIDTH_PX - 2 * MARGIN_PX), 1.0)
     zoom = math.log2(metres_per_pixel(0, lat) / needed)
     return round(min(max(zoom, MIN_ZOOM), MAX_ZOOM), 1)
 
@@ -182,7 +192,7 @@ PICK_GRID = make_pick_grid(MAP_PICK_BOUNDS, MAP_PICK_STEP_M)
 
 
 def coordinates_text(lat: float, lon: float) -> str:
-    """"47.37012, 8.53910": the format the sidebar understands without an address search."""
+    """"47.37012, 8.53910": the format the search bar understands without an address search."""
     return f"{lat:.5f}, {lon:.5f}"
 
 
@@ -190,7 +200,7 @@ def apply_map_pick(state=None) -> None:
     """Callback of the map: a click on the grid fills the start or destination field.
 
     Streamlit runs it right after the click, before the page is drawn again,
-    so it may still change the sidebar inputs. Afterwards the toggle goes
+    so it may still change the search inputs. Afterwards the toggle goes
     back to "choose a garage".
 
     Args:
@@ -199,7 +209,7 @@ def apply_map_pick(state=None) -> None:
     if state is None:
         state = st.session_state
     target = state.get(PICK_MODE_KEY)  # "origin_query", "destination_query" or None
-    if target not in PICK_TARGETS:
+    if target not in PICK_ICONS:
         return  # not in pick mode
     map_state = state.get(MAP_KEY)
     if not map_state:
@@ -214,33 +224,72 @@ def apply_map_pick(state=None) -> None:
 
 def pick_label(key: str) -> str:
     """Text of a toggle option, e.g. ":material/flag: Ziel"."""
-    return f"{PICK_ICONS[key]} {PICK_TARGETS[key]}"
+    if key == "origin_query":
+        name = tr("Startpunkt", "Start")
+    else:
+        name = tr("Ziel", "Destination")
+    return f"{PICK_ICONS[key]} {name}"
 
 
 def render_pick_mode() -> str | None:
-    """Toggle above the map: set the start point or the destination by clicking.
+    """Toggle below the map: set the start point or the destination by clicking.
 
     Returns:
-        The key of the field to fill (see ``PICK_TARGETS``), or None (= normal map).
+        The key of the field to fill (see ``PICK_ICONS``), or None (= normal map).
     """
-    target = st.segmented_control(
-        "Auf der Karte setzen",
-        options=list(PICK_TARGETS),
-        format_func=pick_label,  # Streamlit calls this function to get the text of each option
-        key=PICK_MODE_KEY,
-    )
-    if target:
-        st.caption(f"Tippe auf die Karte, um den {PICK_TARGETS[target]} zu setzen (innerhalb der Stadt Zürich).")
+    with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center",
+                      gap="small", width="content"):
+        st.markdown(f'<span class="pk-muted">{tr("Auf der Karte setzen", "Set on the map")}</span>',
+                    unsafe_allow_html=True)
+        target = st.segmented_control(
+            tr("Auf der Karte setzen", "Set on the map"),
+            options=list(PICK_ICONS),
+            format_func=pick_label,  # Streamlit calls this function to get the text of each option
+            key=PICK_MODE_KEY,
+            label_visibility="collapsed",
+        )
     return target
 
 
+def render_pick_hint(target: str | None) -> None:
+    """While choosing a point (output of ``render_pick_mode``): tell the user to tap the map."""
+    if target == "origin_query":
+        st.caption(tr("Tippe auf die Karte, um den Startpunkt zu setzen (innerhalb der Stadt Zürich).",
+                      "Tap the map to set the start (within the city of Zurich)."))
+    elif target == "destination_query":
+        st.caption(tr("Tippe auf die Karte, um das Ziel zu setzen (innerhalb der Stadt Zürich).",
+                      "Tap the map to set the destination (within the city of Zurich)."))
+
+
+def clicked_garage(state=None) -> str | None:
+    """Id of the garage that is clicked on the map right now (None = no garage).
+
+    The map remembers its last click in the session state, so this can be read
+    before the map is drawn (e.g. to draw the blue ring around that garage).
+
+    Args:
+        state: Session state (``st.session_state``; a plain dict in the tests).
+    """
+    if state is None:
+        state = st.session_state
+    map_state = state.get(MAP_KEY)
+    if not map_state:
+        return None
+    clicked = map_state["selection"]["objects"].get("garages", [])
+    if clicked:
+        return clicked[0]["garage_id"]
+    return None
+
+
 def render_map(garages: pd.DataFrame, destination: Location | None, recommended_id: str | None,
-               max_price_chf: float, origin: Location | None = None, pick_target: str | None = None) -> str | None:
+               max_price_chf: float, origin: Location | None = None, pick_target: str | None = None,
+               selected_id: str | None = None) -> str | None:
     """Show the map with all garages, the start point and the destination.
 
     Args:
         pick_target: Output of ``render_pick_mode``. If set, a click on the map
             sets this point (garages cannot be clicked meanwhile).
+        selected_id: This garage gets a blue ring (the one shown in the cards and the forecast).
 
     Returns the id of the garage the user clicked on (None = no garage clicked).
     """
@@ -261,6 +310,14 @@ def render_map(garages: pd.DataFrame, destination: Location | None, recommended_
         # not be). The circles are a bit larger than half the step, so they cover the area without holes.
         layers.append(pdk.Layer("ScatterplotLayer", id=PICK_LAYER, data=PICK_GRID, get_position=["lon", "lat"],
                                 get_fill_color=[0, 0, 0, 1], get_radius=MAP_PICK_STEP_M * 0.75, pickable=True))
+    # Blue ring below the selected garage: a blue dot, a gap in the page colour, and the garage dot on top.
+    palette = theme.colors()
+    selected = data[data["garage_id"] == selected_id].copy()
+    if selected_id and not selected.empty:
+        ring = pd.concat([selected, selected], ignore_index=True)
+        ring["rgba"] = [hex_to_rgba(palette["accent"]), hex_to_rgba(palette["background"])]
+        ring["size"] = [selected["size"].iloc[0] + SELECTED_RING_PX, selected["size"].iloc[0] + SELECTED_RING_PX / 2]
+        layers.append(_dots_layer("selected", ring, False))
     # Two layers, so a click can only select a garage, not the start or the destination.
     layers.append(_dots_layer("garages", data[is_garage], clickable))
     layers.append(_dots_layer("markers", data[~is_garage], clickable))  # "~" means "not"
@@ -272,7 +329,7 @@ def render_map(garages: pd.DataFrame, destination: Location | None, recommended_
     deck = pdk.Deck(
         layers=layers,
         initial_view_state=view,
-        map_style=None,  # Streamlit's default map, light or dark like the app
+        map_style=None,  # Streamlit's default map: light or dark streets, like the theme of the page
         tooltip=tooltip,
     )
     event = st.pydeck_chart(deck, height=MAP_HEIGHT_PX, on_select=apply_map_pick, selection_mode="single-object",
@@ -293,66 +350,80 @@ def _dots_layer(layer_id: str, rows: pd.DataFrame, clickable: bool) -> pdk.Layer
         get_fill_color="rgba",
         get_radius="size",
         radius_units="'pixels'",  # inner quotes: a fixed value, not a column name; same size at every zoom
+        stroked=True,  # a thin outline in the page colour keeps the dots crisp on the map
+        get_line_color=hex_to_rgba(theme.colors()["background"]),
+        line_width_min_pixels=1,
         pickable=clickable,  # needed for the tooltip and for clicks
     )
 
 
+def garage_note(garage: dict, recommended_id: str | None, max_price_chf: float) -> str:
+    """"★ Empfehlung", "über Preislimit" or "" (nothing special)."""
+    if garage["garage_id"] == recommended_id:
+        return tr("★ Empfehlung", "★ Recommended")
+    if is_over_budget(garage["price_per_hour"], max_price_chf):
+        return tr("über Preislimit", "above price limit")
+    return ""
+
+
 def render_garage_info(garage: dict, recommended_id: str | None, max_price_chf: float) -> None:
     """Name and key numbers of the garage that was clicked on the map."""
-    row = garage_table(pd.DataFrame([garage]), recommended_id, max_price_chf).iloc[0]
-    parts = [f"**{row['Parkhaus']}**", row["Verfügbarkeit"], f"{row['Frei (Prognose)']} frei (Prognose)"]
-    if not pd.isna(row["CHF/h"]):
-        parts.append(f"CHF {row['CHF/h']:.2f}/h")
-    parts.append(f"{row['Fussweg (min)']} min zu Fuss")
-    if row["Hinweis"]:
-        parts.append(row["Hinweis"])
-    st.info(" · ".join(parts), icon="📍")
+    free = garage["free_at_arrival"]
+    walk = garage["walk_min"]
+    parts = [
+        f"**{backend.display_name(garage['name'], garage['garage_id'])}**",
+        backend.status_label(backend.availability(free)),
+        tr(f"{free} frei (Prognose)", f"{free} free (forecast)"),
+    ]
+    if not pd.isna(garage["price_per_hour"]):
+        parts.append(f"CHF {garage['price_per_hour']:.2f}/h")
+    parts.append(tr(f"{walk} min zu Fuss", f"{walk} min walk"))
+    note = garage_note(garage, recommended_id, max_price_chf)
+    if note:
+        parts.append(note)
+    st.info(" · ".join(parts), icon=":material/location_on:")
 
 
 def garage_table(garages: pd.DataFrame, recommended_id: str | None, max_price_chf: float) -> pd.DataFrame:
     """The details of the garages for the table below the map, in the given order."""
     rows = []
     for g in garages.to_dict("records"):
-        if g["garage_id"] == recommended_id:
-            note = "★ Empfehlung"
-        elif is_over_budget(g["price_per_hour"], max_price_chf):
-            note = "über Preislimit"
-        else:
-            note = ""
         rows.append({
-            "Parkhaus": backend.display_name(g["name"], g["garage_id"]),
-            "Verfügbarkeit": backend.STATUS_LABELS[backend.availability(g["free_at_arrival"])],
-            "Frei (Prognose)": g["free_at_arrival"],
+            tr("Parkhaus", "Car park"): backend.display_name(g["name"], g["garage_id"]),
+            tr("Verfügbarkeit", "Availability"): backend.status_label(backend.availability(g["free_at_arrival"])),
+            tr("Frei (Prognose)", "Free (forecast)"): g["free_at_arrival"],
             "CHF/h": g["price_per_hour"],
-            "Fussweg (min)": g["walk_min"],
-            "Gesamt (min)": round(g["drive_min"] + g["walk_min"]),
-            "Hinweis": note,
+            tr("Fussweg (min)", "Walk (min)"): g["walk_min"],
+            tr("Gesamt (min)", "Total (min)"): round(g["drive_min"] + g["walk_min"]),
+            tr("Hinweis", "Note"): garage_note(g, recommended_id, max_price_chf),
         })
     return pd.DataFrame(rows)
 
 
 def render_garage_table(garages: pd.DataFrame, recommended_id: str | None, max_price_chf: float) -> None:
     """Show the table of all garages."""
-    st.dataframe(garage_table(garages, recommended_id, max_price_chf), hide_index=True, width="stretch")
+    st.dataframe(garage_table(garages, recommended_id, max_price_chf), hide_index=True, width="stretch",
+                 column_config={"CHF/h": st.column_config.NumberColumn(format="%.2f")})  # 4.00 instead of 4
 
 
-def _swatch(background: str, size_px: int = 10) -> str:
-    """A small round colour sample for the legend."""
-    return (f'<span style="display:inline-block;width:{size_px}px;height:{size_px}px;border-radius:50%;'
-            f'background:{background};margin:0 6px 0 14px;vertical-align:middle"></span>')
+def _swatch(background: str, text: str) -> str:
+    """One legend entry: a small round colour sample and its label."""
+    return f'<span><span class="pk-swatch" style="background:{background}"></span>{html.escape(text)}</span>'
 
 
 def render_legend() -> None:
     """Colour legend below the map (labels, so colour never carries meaning alone)."""
+    palette = theme.colors()
+    marker = palette["marker"]
+    gap = palette["background"]
     items = []
     for status in ["good", "tight", "full"]:
-        items.append(_swatch(backend.STATUS_COLORS[status]) + backend.STATUS_LABELS[status])
-    items.append(_swatch(OVER_BUDGET_COLOR) + "Über Preislimit")
-    items.append(_swatch(START_COLOR, 12) + "Startpunkt")
-    target = f"radial-gradient(circle, {DESTINATION_COLOR} 0 30%, {RING_COLOR} 31% 62%, {DESTINATION_COLOR} 63%)"
-    items.append(_swatch(target, 12) + "Ziel")
-    items.append('<span style="margin-left:14px">Grosser Punkt = Empfehlung</span>')
-    st.markdown(
-        f'<div style="font-size:0.85rem;opacity:0.8;margin:-0.5rem 0 0.5rem -14px">{"".join(items)}</div>',
-        unsafe_allow_html=True,
-    )
+        items.append(_swatch(backend.status_color(status), backend.status_label(status)))
+    items.append(_swatch(palette["over_budget"], tr("Über Preislimit", "Above price limit")))
+    ring = f"radial-gradient(circle, {gap} 0 45%, {marker} 46%)"
+    items.append(_swatch(ring, tr("Start", "Start")))
+    target = f"radial-gradient(circle, {marker} 0 30%, {gap} 31% 62%, {marker} 63%)"
+    items.append(_swatch(target, tr("Ziel", "Destination")))
+    selected = f"radial-gradient(circle, {palette['available']} 0 38%, {gap} 39% 58%, {palette['accent']} 59%)"
+    items.append(_swatch(selected, tr("Ausgewählt", "Selected")))
+    st.markdown(f'<div class="pk-map-legend">{"".join(items)}</div>', unsafe_allow_html=True)

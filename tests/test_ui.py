@@ -1,3 +1,4 @@
+import tomllib
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -13,24 +14,29 @@ from src.data import geocoding, transit_api
 from src.models import Location
 from src.recommendation.mode_compare import NO_TRANSIT, compare_modes
 from src.ui import backend
-from src.ui.charts import mode_chart_data
+from src.ui import language, theme
+from src.ui.charts import comparison_text, mode_chart_data
+from src.ui.header import ICON_PATH, LOGO_DARK_MODE, LOGO_LIGHT_MODE, STATIC_DIR, logo_html, nav_links
 from src.ui.map_view import (
-    DESTINATION_MARKER,
     MAP_KEY,
     MAX_ZOOM,
-    OVER_BUDGET_COLOR,
     PICK_LAYER,
     PICK_MODE_KEY,
-    START_MARKER,
     apply_map_pick,
+    destination_marker,
+    clicked_garage,
     fit_zoom,
     garage_table,
     hex_to_rgba,
     map_data,
+    start_marker,
     make_pick_grid,
 )
+from src.ui.mode_cards import footnote, savings_items, transfers_text, verdict_text
 from src.ui.navigation import google_maps_url
-from src.ui.styles import CSS
+from src.ui.priority import PRIORITY_LABELS, priority_label
+from src.ui.search import SUBMIT_KEY, options_summary
+from src.ui.styles import build_css
 
 ARRIVAL = datetime(2026, 11, 22, 14, 30, tzinfo=backend.TZ)
 DEST = Location(47.3697, 8.5391, "Paradeplatz")
@@ -86,18 +92,19 @@ def test_map_data_colours_sizes_start_and_destination() -> None:
     garages, markers = data.iloc[:3], data.iloc[3:]
     assert list(garages["name"]) == ["Parkhaus A", "Parkhaus B", "Parkhaus C"]  # shown when pointing at a dot
     assert list(garages["garage_id"]) == ["a", "b", "c"]  # returned when a dot is clicked
-    assert set(markers["name"]) == {"Startpunkt", "Ziel"} and set(markers["garage_id"]) == {""}
-    assert list(garages["color"]) == [backend.STATUS_COLORS["good"], backend.STATUS_COLORS["full"], OVER_BUDGET_COLOR]
+    assert set(markers["name"]) == {"Start", "Destination"} and set(markers["garage_id"]) == {""}
+    assert list(garages["color"]) == [backend.status_color("good"), backend.status_color("full"), theme.DARK["over_budget"]]
     assert garages["size"].iloc[0] > garages["size"].iloc[1]  # the recommendation is bigger
     # Start and destination come last (drawn on top), each as dots from big to small.
-    expected = [(origin.lat, c, s) for c, s in START_MARKER] + [(DEST.lat, c, s) for c, s in DESTINATION_MARKER]
+    expected = [(origin.lat, c, s) for c, s in start_marker()] + [(DEST.lat, c, s) for c, s in destination_marker()]
     assert list(zip(markers["lat"], markers["color"], markers["size"])) == expected
-    assert list(markers["size"].iloc[:len(START_MARKER)]) == sorted(markers["size"].iloc[:len(START_MARKER)], reverse=True)
+    start_sizes = list(markers["size"].iloc[:len(start_marker())])
+    assert start_sizes == sorted(start_sizes, reverse=True)
 
 
 def test_map_data_without_destination_or_garages() -> None:
     assert len(map_data(_table(_ranked()), None, None, 8)) == 1  # no start, no destination
-    assert len(map_data(_table(), None, None, 8, origin=DEST)) == len(START_MARKER)  # only the start point
+    assert len(map_data(_table(), None, None, 8, origin=DEST)) == len(start_marker())  # only the start point
     empty = map_data(_table(), None, None, 8)
     assert len(empty) == 1 and empty["color"].iloc[0] == "#00000000"  # invisible dot centres the map
 
@@ -118,19 +125,27 @@ def test_fit_zoom_keeps_all_dots_on_the_map() -> None:
 def test_garage_table() -> None:
     ranked = _table(_ranked(free=200, garage_id="a", name="A"), _ranked(free=50, rate=7.0, garage_id="c", name="C"))
     table = garage_table(ranked, recommended_id="a", max_price_chf=5.0)
-    assert list(table["Parkhaus"]) == ["Parkhaus A", "Parkhaus C"]
-    assert list(table["Hinweis"]) == ["★ Empfehlung", "über Preislimit"]
-    assert table["Verfügbarkeit"].iloc[0] == "Gut verfügbar"
+    assert list(table["Car park"]) == ["Parkhaus A", "Parkhaus C"]
+    assert list(table["Note"]) == ["★ Recommended", "above price limit"]
+    assert table["Availability"].iloc[0] == "Plenty of space"
 
 
 # --- charts ---------------------------------------------------------------------------------
 
 
 def test_mode_chart_data_handles_missing_options() -> None:
-    table = mode_chart_data(compare_modes(_ranked(), NO_TRANSIT, 2, "balanced"))
-    assert list(table.index) == ["Auto", "ÖV"]
-    assert table.loc["Auto", "Minuten"] == 16 and table.loc["Auto", "CHF"] > 0
-    assert np.isnan(table.loc["ÖV", "Minuten"]) and np.isnan(table.loc["ÖV", "CHF"])
+    comparison = compare_modes(_ranked(), NO_TRANSIT, 2)
+    table = mode_chart_data(comparison)
+    assert list(table["option"]) == ["Car", "Public transport"]
+    assert table["minutes"].iloc[0] == 16 and np.isnan(table["minutes"].iloc[1])  # NaN = no bar
+    assert comparison_text(comparison).endswith("**Public transport:** no connection")
+
+
+def test_comparison_text_shows_no_transit_price() -> None:
+    transit = {"available": True, "total_min": 22, "wait_min": 0, "transfers": 0}
+    text = comparison_text(compare_modes(_ranked(), transit, 2))
+    assert "CHF" in text.split("|")[0]  # the car costs are shown
+    assert text.endswith("**Public transport:** 22 min")  # public transport: only the time
 
 
 # --- Google Maps link ---------------------------------------------------------------------
@@ -158,38 +173,72 @@ def offline_app(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> AppTest:
     return AppTest.from_file(str(Path(__file__).parent.parent / "app.py"), default_timeout=60)
 
 
+def _search(at: AppTest, **texts: str) -> AppTest:
+    """Type into the search fields (e.g. destination_query="Atlantis") and press "Find parking"."""
+    for key, text in texts.items():
+        at.text_input(key=key).set_value(text)
+    return at.button(key=SUBMIT_KEY).click().run()
+
+
+def _priority(at: AppTest):
+    """The priority control (segmented control with the key "priority")."""
+    return next(group for group in at.get("button_group") if group.key == "priority")
+
+
 def test_app_runs_offline(offline_app: AppTest) -> None:
     at = offline_app.run()
     assert not at.exception
-    assert [s.value for s in at.main.subheader] == [
-        "Die besten Parkhäuser für deine Fahrt", "Wie kommst du am besten ans Ziel?", "Auto oder ÖV?"
-    ]
+    assert at.session_state[language.LANGUAGE_KEY] == "en"  # English by default
+    assert at.title[0].value == "Less searching. More arriving."
+    assert any("Recommended car parks" in m.value for m in at.main.markdown)
+    assert [t.label for t in at.tabs] == ["Occupancy forecast", "Car or public transport", "All car parks"]
+    assert sum("pk-logo" in m.value for m in at.main.markdown) == 2  # navigation bar and footer
+    assert not at.sidebar.children  # no sidebar any more: everything is on the page
 
 
 def test_app_price_filter_and_unknown_address(offline_app: AppTest) -> None:
     at = offline_app.run()
     at.slider[0].set_value(1.0).run()  # all dummy garages cost more
-    assert any("Kein passendes Parkhaus gefunden" in m.value for m in at.markdown)
-    at.text_input(key="destination_query").set_value("Atlantis").run()
-    assert any("„Atlantis“ wurde nicht gefunden" in e.value for e in at.sidebar.error)
+    assert any("No suitable car park found" in m.value for m in at.markdown)
+    _search(at, destination_query="Atlantis")
+    assert any("“Atlantis” was not found" in e.value for e in at.error)
     assert not at.exception
+
+
+def test_search_applies_only_after_find_parking(offline_app: AppTest) -> None:
+    at = offline_app.run()
+    at.text_input(key="destination_query").set_value("Atlantis").run()  # typed, but not submitted
+    assert at.session_state["destination_query"] == "Paradeplatz, Zürich" and not at.error
+    _search(at, destination_query="Atlantis")  # type it again and press "Find parking"
+    assert at.session_state["destination_query"] == "Atlantis"
+    assert any("“Atlantis” was not found" in e.value for e in at.error)
 
 
 def test_app_accepts_coordinates_as_destination(offline_app: AppTest) -> None:
     at = offline_app.run()
-    at.text_input(key="destination_query").set_value("47.39, 8.515").run()
+    _search(at, destination_query="47.39, 8.515")
     assert not at.exception
-    assert not at.sidebar.error
+    assert at.session_state["destination_query"] == "47.39, 8.515"
+    assert not at.error
     assert not at.session_state["ranking"].empty
 
 
-def test_app_priority_radio_changes_the_ranking(offline_app: AppTest) -> None:
+def test_leave_now_resets_the_departure(offline_app: AppTest) -> None:
+    at = offline_app.run()
+    at.session_state["departure_date"] = datetime(2020, 1, 1).date()
+    at.run()
+    at.button(key="departure_now").click().run()
+    assert not at.exception
+    assert at.session_state["departure_date"] >= backend.now().date()
+
+
+def test_app_priority_control_changes_the_ranking(offline_app: AppTest) -> None:
     at = offline_app.run()
     assert at.session_state["priority"] == "balanced"
-    assert len(at.radio[0].options) == 4
+    assert len(_priority(at).options) == 4
     winners = {}
     for key in config.PRIORITY_WEIGHTS:
-        at.radio[0].set_value(key).run()
+        _priority(at).set_value(key).run()
         assert not at.exception
         assert at.session_state["priority"] == key
         winners[key] = at.session_state["ranking"].iloc[0]
@@ -200,33 +249,33 @@ def test_app_priority_radio_changes_the_ranking(offline_app: AppTest) -> None:
 
 def test_app_walk_slider_changes_the_ranking(offline_app: AppTest) -> None:
     at = offline_app.run()
-    walk = next(s for s in at.slider if s.label == "Max. Fussweg zum Ziel")
+    walk = next(s for s in at.slider if s.label == "Max. walk to the destination")
     assert walk.value == config.DEFAULT_MAX_WALK_MIN
     walk.set_value(10).run()
     assert not at.exception
     assert at.session_state["ranking"]["walk_min"].iloc[0] <= 10
-    next(s for s in at.slider if s.label == "Max. Fussweg zum Ziel").set_value(5).run()
-    assert any("min zu Fuss vom Ziel" in w.value for w in at.warning)  # every dummy garage is further away
+    next(s for s in at.slider if s.label == "Max. walk to the destination").set_value(5).run()
+    assert any("min walk of the destination" in w.value for w in at.warning)  # every dummy garage is further away
 
 
 def test_app_cards_and_chevron(offline_app: AppTest) -> None:
     at = offline_app.run()
     ranking = at.session_state["ranking"]
     cards = [m.value for m in at.main.markdown if "pk-rank" in m.value]
-    assert len(cards) == 3 and "Beste Gesamtoption" in cards[0]
-    assert any("Beispielwerte" in w.value for w in at.warning)  # live data is down in tests
+    assert len(cards) == 3 and "Best overall option" in cards[0]
+    assert any("example values" in w.value for w in at.warning)  # live data is down in tests
     at.button(key="chevron_2").click().run()
     assert not at.exception
     assert at.session_state["selected_garage"] == ranking["garage_id"].iloc[1]
-    at.radio[0].set_value("cheapest").run()  # the cards follow the priority at once
+    _priority(at).set_value("cheapest").run()  # the cards follow the priority at once
     cards = [m.value for m in at.main.markdown if "pk-rank" in m.value]
-    assert "Günstigste Option" in cards[0]
+    assert "Cheapest option" in cards[0]
 
 
 def test_app_without_suitable_garage_shows_a_message(offline_app: AppTest) -> None:
     at = offline_app.run()
     at.slider[0].set_value(1.0).run()  # every garage is too expensive
-    assert any("keine passenden Parkhäuser" in i.value for i in at.info)
+    assert any("no suitable car parks" in i.value for i in at.info)
     assert not at.exception
 
 
@@ -234,8 +283,8 @@ def test_app_mode_cards_without_transit(offline_app: AppTest) -> None:
     at = offline_app.run()
     texts = [m.value for m in at.main.markdown]
     assert any("Bahnhof Oerlikon → Paradeplatz" in t for t in texts)
-    assert any("Keine ÖV-Daten verfügbar" in t for t in texts)  # transit is offline in tests
-    assert not any("pk-check" in t or "Deine Ersparnis" in t for t in texts)  # nothing is recommended
+    assert any("No public transport data available" in t for t in texts)  # transit is offline in tests
+    assert not any("pk-check" in t or "What you save" in t for t in texts)  # nothing is recommended
     car, transit = at.get("link_button")
     assert "travelmode=driving" in car.proto.url and "origin=47.4115%2C8.5441" in car.proto.url
     assert "travelmode=transit" in transit.proto.url
@@ -253,41 +302,44 @@ def test_app_mode_cards_highlight_the_winner(offline_app: AppTest, monkeypatch: 
     monkeypatch.setattr(transit_api, "get_transit_options", fake)
     at = offline_app.run()
     assert not at.exception
-    at.radio[0].set_value("fastest").run()
+    _priority(at).set_value("fastest").run()
     texts = [m.value for m in at.main.markdown]
-    assert any("Deine Ersparnis mit dem ÖV" in t for t in texts) and any("Direkt" in t for t in texts)
+    assert any("What you save with public transport" in t for t in texts) and any("Direct" in t for t in texts)
+    assert any("Public transport gets you there" in t for t in texts)  # the short answer next to the cards
     car, transit = at.get("link_button")
     assert (car.proto.type, transit.proto.type) == ("secondary", "primary")
     assert len(calls) == 1  # cached
     # Parking for longer costs more.
     before = at.main.markdown
-    slider = next(s for s in at.slider if s.label == "Parkdauer")
+    slider = next(s for s in at.slider if s.label == "Parking time")
     assert slider.value == 2.0
     slider.set_value(8.0).run()
     assert [m.value for m in before] != [m.value for m in at.main.markdown]
-    assert any("Parkdauer von 8 Stunden" in c.value for c in at.caption)
+    assert any("parking time of 8 hours" in c.value for c in at.caption)
 
 
 def test_app_shows_the_same_forecast_everywhere(offline_app: AppTest) -> None:
     at = offline_app.run()
     for key in config.PRIORITY_WEIGHTS:
-        at.radio[0].set_value(key).run()
+        _priority(at).set_value(key).run()
         assert not at.exception
         free = at.session_state["ranking"]["free_at_arrival"].iloc[0]
         assert at.session_state["selected_garage"] == at.session_state["ranking"]["garage_id"].iloc[0]
-        numbers = [m.value for m in at.main.markdown if "Frei bei Ankunft" in m.value]
-        assert f">{free}<" in numbers[0]  # first card of the list
+        cards = [m.value for m in at.main.markdown if "free on arrival" in m.value]
+        assert f">{free}<" in cards[0]  # first card of the list
+        numbers = [m.value for m in at.main.markdown if "Free on arrival" in m.value]
         assert f">{free}<" in numbers[-1]  # forecast
-        assert any(f"{free} freie Plätze erwartet" in m.value for m in at.main.markdown)  # car card
+        assert any(f"{free} free spaces expected" in m.value for m in at.main.markdown)  # car card
     # Example garages have no live measurement.
-    assert any("–" in m.value and "Freie Plätze aktuell" in m.value for m in at.main.markdown)
-    assert not any("Aktuell gemessen" in m.value for m in at.main.markdown)
+    assert any("–" in m.value and "Free spaces now" in m.value for m in at.main.markdown)
+    assert not any("Measured now" in m.value for m in at.main.markdown)
 
 
 def test_css_has_no_tag_like_text() -> None:
     """st.html deletes the whole style block if its text contains "<" + letter (e.g. "<key>" in a comment)."""
-    inner = CSS.strip().removeprefix("<style>").removesuffix("</style>")
-    assert "<" not in inner
+    for palette in [theme.DARK, theme.LIGHT]:
+        inner = build_css(palette).strip().removeprefix("<style>").removesuffix("</style>")
+        assert "<" not in inner
 
 
 def test_pick_grid_covers_zurich_evenly() -> None:
@@ -314,6 +366,18 @@ def test_map_click_sets_destination_and_ends_pick_mode() -> None:
     assert state[PICK_MODE_KEY] is None
 
 
+def test_clicked_garage_is_known_before_the_map_is_drawn() -> None:
+    assert clicked_garage(_clicked({"garages": [{"garage_id": "a"}]})) == "a"
+    assert clicked_garage(_clicked({PICK_LAYER: [{"lat": 47.0, "lon": 8.0}]})) is None  # a point, not a garage
+    assert clicked_garage({}) is None  # the map was never drawn
+
+
+def test_verdict_names_the_faster_mode() -> None:
+    transit = {"available": True, "total_min": 10, "wait_min": 0, "transfers": 0}
+    assert verdict_text(compare_modes(_ranked(), transit, 2)) == "Public transport gets you there 6 min faster."
+    assert verdict_text(compare_modes(_ranked(), NO_TRANSIT, 2)) is None  # no winner, no sentence
+
+
 def test_map_click_without_pick_mode_or_on_garage_changes_nothing() -> None:
     garage_click = _clicked({"garages": [{"garage_id": "a"}]}) | {PICK_MODE_KEY: "origin_query", "origin_query": "x"}
     apply_map_pick(garage_click)
@@ -328,4 +392,123 @@ def test_app_runs_in_pick_mode(offline_app: AppTest) -> None:
     at.session_state[PICK_MODE_KEY] = "origin_query"
     at.run()
     assert not at.exception
-    assert any("Startpunkt zu setzen" in c.value for c in at.main.caption)
+    assert any("Tap the map to set the start" in c.value for c in at.main.caption)
+
+
+# --- language switch --------------------------------------------------------------------
+
+
+def test_texts_follow_the_language(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert language.DEFAULT_LANGUAGE == "en"
+    assert language.tr("Ziel", "Destination") == "Destination"  # English by default
+    assert backend.status_label("good") == "Plenty of space"
+    assert transfers_text(2) == "2 changes"
+    assert savings_items({"minutes": 6, "percent": 30})[0] == ("6 min", "Time saved")
+    assert [priority_label(key) for key in PRIORITY_LABELS] == ["Balanced", "Fastest", "Cheapest", "Most spaces"]
+    assert [text for text, _ in nav_links()] == ["Map", "Forecast", "About"]
+    assert options_summary(8.0, 2.5, 20) == "Up to CHF 8.00/h · 2.5 h parking · max. 20 min walk"
+    monkeypatch.setattr(language, "current_language", lambda: "de")  # the user clicked "DE"
+    assert language.tr("Ziel", "Destination") == "Ziel"
+    assert backend.status_label("good") == "Gut verfügbar"
+    assert transfers_text(2) == "2 Umstiege"
+    assert savings_items({"minutes": 6, "percent": 30})[0] == ("6 Min.", "Zeitersparnis")
+    assert "Parkdauer von 2.5 Stunden" in footnote(2.5)
+    table = garage_table(_table(_ranked(garage_id="a", name="A")), recommended_id="a", max_price_chf=5.0)
+    assert list(table.columns)[:2] == ["Parkhaus", "Verfügbarkeit"] and table["Hinweis"].iloc[0] == "★ Empfehlung"
+    assert [priority_label(key) for key in PRIORITY_LABELS] == ["Ausgewogen", "Schnellste", "Günstigste", "Meiste Plätze"]
+    assert [text for text, _ in nav_links()] == ["Karte", "Prognose", "Über"]
+    assert options_summary(8.0, 2, 20) == "Bis CHF 8.00/h · 2 h parkieren · max. 20 min zu Fuss"
+
+
+def test_app_switches_to_german_and_keeps_the_inputs(offline_app: AppTest) -> None:
+    at = offline_app.run()
+    next(s for s in at.slider if s.label == "Max. walk to the destination").set_value(10).run()
+    _priority(at).set_value("cheapest").run()
+    next(g for g in at.get("button_group") if g.key == language.LANGUAGE_KEY).set_value("de").run()  # click "DE"
+    assert not at.exception
+    assert at.session_state[language.LANGUAGE_KEY] == "de"
+    assert at.session_state["priority"] == "cheapest"  # the control keeps its choice although its labels changed
+    assert at.title[0].value == "Weniger suchen. Mehr ankommen."
+    assert [t.label for t in at.tabs] == ["Belegungsprognose", "Auto oder ÖV", "Alle Parkhäuser"]
+    assert at.button(key=SUBMIT_KEY).label == "Parkplatz finden"
+    # The slider is recognised by its key, so the new label does not reset its value.
+    assert next(s for s in at.slider if s.label == "Max. Fussweg zum Ziel").value == 10
+    assert at.session_state["ranking"]["walk_min"].iloc[0] <= 10
+
+
+def test_app_shows_no_price_for_public_transport(offline_app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake(origin, destination, departure):
+        return {"duration_min": 25, "transfers": 1, "departure": departure, "arrival": departure + timedelta(minutes=25),
+                "sections": []}
+
+    monkeypatch.setattr(transit_api, "get_transit_options", fake)
+    at = offline_app.run()
+    assert not at.exception
+    texts = [m.value for m in at.main.markdown]
+    assert any("Total cost" in t for t in texts)  # the car card still shows its costs
+    assert sum("Total cost" in t for t in texts) == 1  # but the public transport card does not
+
+
+# --- light and dark theme ----------------------------------------------------------------
+
+
+def test_both_palettes_have_the_same_colours_as_the_config() -> None:
+    """theme.py and .streamlit/config.toml must describe the same two palettes."""
+    with open(Path(__file__).parent.parent / ".streamlit" / "config.toml", "rb") as file:
+        config_theme = tomllib.load(file)["theme"]
+    assert "base" not in config_theme  # otherwise Streamlit cannot switch between light and dark
+    assert set(theme.DARK) == set(theme.LIGHT)
+    for name, palette in [("dark", theme.DARK), ("light", theme.LIGHT)]:
+        section = config_theme[name]
+        assert section["backgroundColor"] == palette["background"]
+        assert section["secondaryBackgroundColor"] == palette["surface"]
+        assert section["primaryColor"] == palette["accent"]
+        assert section["textColor"] == palette["text"]
+        assert section["borderColor"] == palette["border"]
+        assert section["greenColor"] == palette["available"]
+
+
+def test_light_mode_uses_the_light_palette(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert theme.colors() == theme.DARK  # no browser in the tests: dark
+    monkeypatch.setattr(theme, "is_light_mode", lambda: True)
+    assert theme.colors() == theme.LIGHT
+    assert backend.status_color("good") == theme.LIGHT["available"]
+    assert start_marker()[0] == (theme.LIGHT["marker"], 8)  # black ring on the light map
+    data = map_data(_table(_ranked(free=200, garage_id="a")), DEST, None, 8)
+    assert data["color"].iloc[0] == theme.LIGHT["available"]
+    assert theme.LIGHT["text_muted"] in build_css(theme.LIGHT) and theme.DARK["text_muted"] not in build_css(theme.LIGHT)
+
+
+def test_switch_url_goes_to_the_other_theme_and_keeps_the_trip(monkeypatch: pytest.MonkeyPatch) -> None:
+    to_light = parse_qs(urlparse(theme.switch_url("en", "Bahnhof Oerlikon, Zürich", "")).query)
+    assert to_light == {"embed_options": ["light_theme"], "lang": ["en"], "from": ["Bahnhof Oerlikon, Zürich"]}
+    monkeypatch.setattr(theme, "is_light_mode", lambda: True)
+    assert "embed_options=dark_theme" in theme.switch_url("de", "a", "b")
+
+
+def test_app_takes_language_and_addresses_from_the_address(offline_app: AppTest) -> None:
+    """After the light / dark switch reloaded the page, the trip is still there."""
+    offline_app.query_params["lang"] = "de"
+    offline_app.query_params["to"] = "47.39, 8.515"
+    at = offline_app.run()
+    assert not at.exception
+    assert at.session_state[language.LANGUAGE_KEY] == "de"
+    assert at.session_state["destination_query"] == "47.39, 8.515"
+    assert at.session_state["origin_query"] == "Bahnhof Oerlikon, Zürich"  # not in the address: the default
+    assert at.main.title[0].value == "Weniger suchen. Mehr ankommen."  # German from the first drawing on
+    switch = [m.value for m in at.main.markdown if "pk-theme-switch" in m.value]
+    assert len(switch) == 1 and "embed_options=light_theme" in switch[0] and "lang=de" in switch[0]
+
+
+# --- logo ----------------------------------------------------------------------------------
+
+
+def test_logo_follows_the_theme(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert LOGO_DARK_MODE in logo_html()  # no browser in the tests: dark theme, light letters
+    monkeypatch.setattr(theme, "is_light_mode", lambda: True)
+    assert LOGO_LIGHT_MODE in logo_html()  # dark letters on the white page
+    for path in [STATIC_DIR / LOGO_LIGHT_MODE, STATIC_DIR / LOGO_DARK_MODE, ICON_PATH]:
+        assert path.read_bytes().startswith(b"\x89PNG")  # the file is there and is a picture
+    # Streamlit only serves the folder "static" when this setting is on.
+    with open(Path(__file__).parent.parent / ".streamlit" / "config.toml", "rb") as file:
+        assert tomllib.load(file)["server"]["enableStaticServing"] is True

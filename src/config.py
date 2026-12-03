@@ -113,7 +113,7 @@ PRIORITY_WEIGHTS: dict[str, dict[str, float]] = {
 }
 DEFAULT_PRIORITY: str = "balanced"
 MIN_FREE_AT_ARRIVAL: int = 10  # garages with fewer expected free spots go to the end of the ranking
-# Defaults and ranges (min, max, step) of the two sliders in the sidebar.
+# Defaults and ranges (min, max, step) of the two sliders under "Options".
 DEFAULT_MAX_WALK_MIN: int = 20  # garages with a longer walk go to the end of the ranking
 MAX_WALK_RANGE: tuple[int, int, int] = (5, 60, 5)
 DEFAULT_ENOUGH_SPOTS: int = 200  # more free spots than this do not improve the score
@@ -132,26 +132,6 @@ ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H: float = 5.0  # used for ranking/costs if a ga
 COST_PER_KM_CHF: float = 0.20
 DEFAULT_PARKING_HOURS: float = 2.0  # assumed length of stay
 PARKING_HOURS_RANGE: tuple[float, float, float] = (0.5, 8.0, 0.5)  # slider: min, max, step
-
-# PLACEHOLDER – public transport: SIMPLIFIED ZVV single tickets (adult, 2nd class, approx.).
-# Real fares depend on zones, not distance – verify on zvv.ch before relying on them.
-# (max. straight-line distance in km, price in CHF), checked in order.
-TRANSIT_FARES_CHF: list[tuple[float, float]] = [
-    (1.5, 2.80),  # short trip ("Kurzstrecke")
-    (10.0, 4.60),  # within the city of Zurich (zone 110)
-    (20.0, 7.00),  # ~3 zones
-    (30.0, 9.20),  # ~4 zones
-    (float("inf"), 13.80),  # further: rough upper value
-]
-
-# Decision car vs. public transport: weights of travel time and costs per priority
-# (1/0 = only the time counts, 0/1 = only the costs count).
-MODE_WEIGHTS: dict[str, dict[str, float]] = {
-    "fastest": {"time": 1.0, "cost": 0.0},
-    "cheapest": {"time": 0.0, "cost": 1.0},
-    "most_spots": {"time": 0.5, "cost": 0.5},
-    "balanced": {"time": 0.5, "cost": 0.5},
-}
 
 # ParkenDD provides no prices. Until a real price source exists, garages get
 # PLACEHOLDER hourly rates (PLACEHOLDER_RATES_CHF below). Set to false
