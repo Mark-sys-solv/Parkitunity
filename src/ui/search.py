@@ -13,11 +13,10 @@ import streamlit as st
 
 from src import config
 from src.models import Location
-from src.ui import backend
+from src.ui import backend, cities
 from src.ui.language import tr
 from src.ui.theme import start_value
 
-_DEFAULTS = {"origin_query": "Bahnhof Oerlikon, Zürich", "destination_query": "Paradeplatz, Zürich"}
 # Session state key of a search field -> name of the URL parameter that brings its text back
 # after the light / dark switch reloaded the page (see theme.switch_url).
 _URL_NAMES = {"origin_query": "from", "destination_query": "to"}
@@ -41,13 +40,13 @@ class TripInputs(TypedDict):
     show_transit: bool
 
 
-def render_search() -> TripInputs:
+def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
     """Render the search bar and the options; return all inputs.
 
     Every input has a ``key``: Streamlit then recognises it by the key and not
     by its label, so switching the language does not reset the values.
     """
-    init_search_state()
+    init_search_state(city)
     with st.container(key="search_card"):
         _render_trip_form()
         with st.container(horizontal=True, vertical_alignment="center", gap="small", key="search_options"):
@@ -55,7 +54,7 @@ def render_search() -> TripInputs:
                       type="tertiary", icon=":material/schedule:",
                       help=tr("Abfahrt auf jetzt setzen", "Set the departure to now"))
             with st.popover(tr("Optionen", "Options"), icon=":material/tune:", type="tertiary"):
-                options = _render_options()
+                options = _render_options(city)
             st.caption(options_summary(options["max_price_chf"], options["parking_hours"], options["max_walk_min"]))
 
     departure = datetime.combine(
@@ -63,8 +62,8 @@ def render_search() -> TripInputs:
     )
     # Address search for the last submitted texts; problems are shown right below the search bar.
     with st.container(key="search_messages"):
-        origin = _find("origin_query", tr("Bitte gib einen Startpunkt ein.", "Please enter a start point."))
-        destination = _find("destination_query", tr("Bitte gib ein Ziel ein.", "Please enter a destination."))
+        origin = _find("origin_query", tr("Bitte gib einen Startpunkt ein.", "Please enter a start point."), city)
+        destination = _find("destination_query", tr("Bitte gib ein Ziel ein.", "Please enter a destination."), city)
     return {
         "origin_query": st.session_state["origin_query"],
         "destination_query": st.session_state["destination_query"],
@@ -91,7 +90,7 @@ def _render_trip_form() -> None:
                                       width="stretch")
 
 
-def _render_options() -> dict:
+def _render_options(city: str) -> dict:
     """The sliders and the toggle inside the "Options" popover."""
     max_price = st.slider(
         tr("Max. Preis pro Stunde", "Max. price per hour"),
@@ -102,8 +101,12 @@ def _render_options() -> dict:
         format="CHF %.2f",
         key="max_price",
     )
-    if backend.prices_are_placeholders():
-        st.caption(tr("Preise sind vorläufige Platzhalter.", "Prices are provisional placeholders."))
+    if backend.prices_known(city):
+        checked = backend.prices_checked_on()
+        st.caption(tr(f"Preis der 1. Stunde werktags, Stand {checked}.",
+                      f"Price of the first hour on weekdays, as of {checked}."))
+    else:
+        st.caption(tr("Für diese Stadt sind keine Preise bekannt.", "No prices are known for this city."))
 
     low, high, step = config.PARKING_HOURS_RANGE
     parking_hours = st.slider(
@@ -155,25 +158,26 @@ def options_summary(max_price_chf: float, parking_hours: float, max_walk_min: in
               f"Up to CHF {max_price_chf:.2f}/h · {parking_hours:g} h parking · max. {max_walk_min} min walk")
 
 
-def _find(key: str, empty_message: str) -> Location | None:
+def _find(key: str, empty_message: str, city: str) -> Location | None:
     """Geocode the text of input ``key``; show a clear message if that fails.
 
     Args:
         key: Session state key of the text field.
         empty_message: Shown if the field is empty.
+        city: Addresses in this city are preferred (e.g. "Bahnhofstrasse 1" in Basel, not in Zurich).
     """
     text = st.session_state[key].strip()
     if not text:
         st.warning(empty_message, icon=":material/location_on:")
         return None
     with st.spinner(tr("Suche Adresse …", "Looking up the address …")):
-        location = backend.geocode(text)
+        location = backend.geocode(text, city)
     if location is None:
         st.error(
             tr(f"„{text}“ wurde nicht gefunden. Prüfe die Schreibweise oder ergänze den Ort, "
-               "z.B. „Bahnhofstrasse 1, Zürich“.",
+               f"z.B. „Bahnhofstrasse 1, {cities.city_name(city)}“.",
                f"“{text}” was not found. Check the spelling or add the town, "
-               "e.g. “Bahnhofstrasse 1, Zürich”."),
+               f"e.g. “Bahnhofstrasse 1, {cities.city_name(city)}”."),
             icon=":material/location_off:",
         )
     return location
@@ -189,12 +193,15 @@ def reset_departure_time() -> None:
     st.session_state["departure_clock"] = rounded.time().replace(tzinfo=None)
 
 
-def init_search_state() -> None:
+def init_search_state(city: str = cities.DEFAULT_CITY) -> None:
     """Start values of the search fields, once per session (app.py calls it before anything is drawn).
 
-    They live in session state so callbacks can change widget values.
+    They live in session state so callbacks can change widget values. Without values in
+    the address, the example trip of the city is used.
     """
-    for key, value in _DEFAULTS.items():
+    start, destination = cities.default_trip(city)
+    defaults = {"origin_query": start, "destination_query": destination}
+    for key, value in defaults.items():
         if key not in st.session_state:
             st.session_state[key] = start_value(_URL_NAMES[key], value)
     if "departure_date" not in st.session_state:

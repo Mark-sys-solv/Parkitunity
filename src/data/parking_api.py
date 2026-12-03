@@ -12,6 +12,7 @@ import logging
 from datetime import datetime, timezone
 
 from src import config
+from src.data import prices
 from src.data.http_utils import TimedCache, get_json
 from src.models import Garage, Location
 
@@ -24,21 +25,15 @@ _STATES_WITHOUT_DATA = ["nodata", "unknown"]
 _GARAGES_CACHE = TimedCache(config.PARKING_CACHE_TTL_S)
 
 # Dummy garages so the app still works when the API is down.
-# Coordinates are approximate; capacities/rates are placeholders.
+# Coordinates and capacities are approximate; the rates are the real first-hour prices
+# of these garages (data/garage_prices.csv).
 _DUMMY_GARAGES = [
     Garage("urania", "Parkhaus Urania", Location(47.3744, 8.5396, "Urania"), 600, 120, 4.0),
-    Garage("jelmoli", "Parkhaus Jelmoli", Location(47.3737, 8.5373, "Jelmoli"), 220, 15, 5.0),
-    Garage("hb", "Parkhaus Hauptbahnhof", Location(47.3797, 8.5388, "Hauptbahnhof"), 180, 40, 4.5),
+    Garage("jelmoli", "Parkhaus Jelmoli", Location(47.3737, 8.5373, "Jelmoli"), 220, 15, 3.0),
+    Garage("hb", "Parkhaus Hauptbahnhof", Location(47.3797, 8.5388, "Hauptbahnhof"), 180, 40, 4.0),
     Garage("opera", "Parkhaus Opéra", Location(47.3650, 8.5470, "Opernhaus"), 300, 90, 4.0),
-    Garage("hohe-promenade", "Parkhaus Hohe Promenade", Location(47.3685, 8.5480, "Hohe Promenade"), 550, 210, 3.5),
+    Garage("hohe-promenade", "Parkhaus Hohe Promenade", Location(47.3685, 8.5480, "Hohe Promenade"), 550, 210, 4.0),
 ]
-
-
-def placeholder_rate(garage_id: str) -> float | None:
-    """Placeholder hourly rate for a garage, or ``None`` if placeholders are off."""
-    if not config.USE_PLACEHOLDER_PRICES:
-        return None
-    return config.PLACEHOLDER_RATES_CHF.get(garage_id, config.PLACEHOLDER_DEFAULT_RATE_CHF)
 
 
 def fetch_occupancy(retries: int = 2) -> list[dict]:
@@ -139,7 +134,7 @@ def fetch_garages() -> list[Garage]:
             location=Location(record["lat"], record["lon"], record["name"]),
             capacity=record["capacity"],
             free_spots=record["free_spots"],
-            hourly_rate_chf=placeholder_rate(record["garage_id"]),  # ParkenDD has no prices
+            hourly_rate_chf=prices.hourly_rate(record["garage_id"]),  # ParkenDD has no prices
             updated_at=record["timestamp"],
         ))
     if not garages:

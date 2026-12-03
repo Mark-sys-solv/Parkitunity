@@ -14,7 +14,8 @@ import requests
 import streamlit as st
 
 from src import config
-from src.data import geocoding, http_utils, parking_api, routing, transit_api
+from src.data import garages, geocoding, http_utils, parking_api, routing, transit_api
+from src.data.cities import registry
 from src.ml import predict
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -48,6 +49,8 @@ def _blocked(*args, **kwargs) -> None:
 def _isolate(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Clear caches, skip retry sleeps, use temp model/DB paths and block the network."""
     parking_api._GARAGES_CACHE.clear()
+    registry.clear_cache()  # parking data of the other cities
+    garages.clear()
     transit_api._CONNECTIONS_CACHE.clear()
     routing._ROUTES_CACHE.clear()
     predict.clear_caches()
@@ -59,6 +62,7 @@ def _isolate(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tm
     # Never read the real database or model in tests.
     monkeypatch.setattr(predict, "DB_PATH", tmp_path / "no-real-data.db")
     monkeypatch.setattr(predict, "MODEL_PATH", tmp_path / "no-model.pkl")
+    monkeypatch.setattr(predict, "BASEL_MODEL_PATH", tmp_path / "no-basel-model.pkl")
     if request.node.get_closest_marker("live") is None:
         monkeypatch.setattr(requests.Session, "request", _blocked)
 

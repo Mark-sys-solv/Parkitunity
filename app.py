@@ -7,10 +7,12 @@ and dummy data in ``src/ui/backend.py``. The look is set in
 colours for Python) and ``src/ui/styles.py`` (CSS).
 
 Page from top to bottom:
-    navigation bar · hero · search bar
+    navigation bar (with the city switch) · hero with a photo of the city · search bar
+    overview: the city right now (free spaces, car parks, cheapest, occupancy)
     map (left, 60 %)  |  recommended car parks (right, 40 %)
     details in tabs: forecast · car or public transport · all car parks
     footer
+Cities without live data show the hero and a "coming soon" panel instead.
 """
 
 import pandas as pd
@@ -24,16 +26,9 @@ from src.ui import backend
 from src.ui.charts import render_mode_comparison
 from src.ui.forecast import render_forecast
 from src.ui.garage_cards import render_garage_cards, render_list_header
-from src.ui.header import (
-    ABOUT_ANCHOR,
-    DETAILS_ANCHOR,
-    ICON_PATH,
-    RESULTS_ANCHOR,
-    anchor,
-    logo_html,
-    render_hero,
-    render_nav,
-)
+from src.ui.cities import current_city, has_forecast, has_live_data, init_city
+from src.ui.footer import render_footer
+from src.ui.header import DETAILS_ANCHOR, ICON_PATH, RESULTS_ANCHOR, render_hero, render_nav
 from src.ui.language import init_language, tr
 from src.ui.map_view import (
     clicked_garage,
@@ -45,23 +40,33 @@ from src.ui.map_view import (
     render_pick_mode,
 )
 from src.ui.mode_cards import render_mode_cards, verdict_text
+from src.ui.overview import render_coming_soon, render_overview, render_section_head
 from src.ui.priority import render_priority
 from src.ui.search import init_search_state, render_search
 from src.ui.styles import inject_styles
+from src.ui.text import plain
 
 st.set_page_config(page_title="Parkitunity – Less searching. More arriving.", page_icon=ICON_PATH, layout="wide")
-# Start values of this session (language and search fields) before anything is drawn: after the
+# Start values of this session (language, city and search fields) before anything is drawn: after the
 # light / dark switch reloaded the page, they come from the address (see src/ui/theme.py).
 init_language()
-init_search_state()
+init_city()
+init_search_state(current_city())  # without addresses in the address bar: the example trip of the city
 inject_styles()  # the CSS uses the colours of the light or the dark palette
 
-# --- Top: navigation, hero and search bar --------------------------------------------
+# --- Top: navigation, city hero and search bar -----------------------------------------
 # All texts are written with tr("German", "English") (src/ui/language.py), so they follow
 # the language switch in the navigation bar.
 render_nav()
-render_hero()
-inputs = render_search()
+city = current_city()
+render_hero(city)
+if not has_live_data(city):
+    # No live parking data for this city yet: a short note instead of the search, then the footer.
+    render_coming_soon(city)
+    render_footer(city)
+    st.stop()  # the rest of the page needs live data, so stop drawing here
+
+inputs = render_search(city)
 departure = inputs["departure_time"]
 origin = inputs["origin"]
 destination = inputs["destination"]
@@ -79,9 +84,14 @@ with st.container(key="page_notes"):  # notes as wide as the search bar
                    "then the recommendation appears."),
                 icon=":material/location_on:")
 
+# --- Overview: the city right now --------------------------------------------------------
+render_overview(city)
+
 # --- Results: map on the left, the recommended car parks on the right -----------------
-anchor(RESULTS_ANCHOR)
 with st.container(key="results"):
+    # The title is the target of the "Map" link in the navigation bar (anchor id "results").
+    render_section_head("results", tr("Empfehlung", "Recommendation"),
+                        tr("Karte und beste Parkhäuser", "Map and best car parks"), anchor_id=RESULTS_ANCHOR)
     map_col, list_col = st.columns([3, 2], gap="large")
 with list_col:
     list_title = st.container()  # filled below, when the number of car parks is known
@@ -96,7 +106,8 @@ else:
         origin_lat = origin.lat
         origin_lon = origin.lon
     with list_col, st.spinner(tr("Berechne Prognosen …", "Calculating forecasts …")):
-        candidates = backend.candidates(destination.lat, destination.lon, departure.isoformat(), origin_lat, origin_lon)
+        candidates = backend.candidates(destination.lat, destination.lon, departure.isoformat(), origin_lat, origin_lon,
+                                        city)
 # Garages above the price limit are not ranked; they are only shown in grey.
 too_expensive = candidates["price_per_hour"] > inputs["max_price_chf"]
 ranking = rank_garages(candidates[~too_expensive], priority, inputs["max_walk_min"], inputs["enough_spots"])
@@ -147,38 +158,43 @@ with list_col:
                           f"der Vorschlag ist {walk} min entfernt.",
                           f"No car park with enough free spaces is within a {max_walk} min walk of the destination – "
                           f"the suggestion is {walk} min away."), icon=":material/directions_walk:")
-        render_garage_cards(selected_id)
+        render_garage_cards(selected_id, city)
     verdict = None
     if comparison:
         verdict = verdict_text(comparison)
     if verdict:
         with st.container(key="verdict"):
-            st.markdown(f'<div class="pk-verdict">{verdict} '
-                        f'<a href="#{DETAILS_ANCHOR}" target="_self">{tr("Vergleich ansehen", "See comparison")}</a></div>',
-                        unsafe_allow_html=True)
+            # A link to "#details" only scrolls down to the comparison (same tab).
+            st.markdown(f"{plain(verdict)} [{plain(tr('Vergleich ansehen', 'See comparison'))}](#{DETAILS_ANCHOR})")
 
 with map_col:
     map_box = st.container()  # the map is drawn here, above the legend, once the pick mode is known
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
         render_legend()
         pick_target = render_pick_mode()
-    render_pick_hint(pick_target)
+    render_pick_hint(pick_target, city)
+    # Before a destination is entered, the map shows all car parks with their free spaces right now.
+    map_garages = shown
+    if destination is None:
+        map_garages = backend.live_garages(city)
+        map_garages["free_at_arrival"] = map_garages["free_now"]  # the map colours the dots by this column
     with map_box:
-        render_map(shown, destination, best_id, inputs["max_price_chf"], origin, pick_target, selected_id)
+        render_map(map_garages, destination, best_id, inputs["max_price_chf"], origin, pick_target, selected_id, city)
     if clicked_id in by_id:
-        render_garage_info(by_id[clicked_id], best_id, inputs["max_price_chf"])
+        render_garage_info(by_id[clicked_id], best_id, inputs["max_price_chf"], has_forecast(city))
 
 # --- Details: one tab at a time (progressive disclosure) ------------------------------
-anchor(DETAILS_ANCHOR)
 if by_id:
     with st.container(key="details"):
+        render_section_head("details", "Details", tr("Prognose und Vergleich", "Forecast and comparison"),
+                            anchor_id=DETAILS_ANCHOR)
         forecast_tab, compare_tab, table_tab = st.tabs(
             [tr("Belegungsprognose", "Occupancy forecast"), tr("Auto oder ÖV", "Car or public transport"),
              tr("Alle Parkhäuser", "All car parks")],
             key="detail_tabs",
         )
         with forecast_tab:
-            render_forecast(by_id)
+            render_forecast(by_id, city)
         with compare_tab:
             if comparison:
                 render_mode_cards(comparison, origin, destination, inputs["origin_query"], inputs["destination_query"],
@@ -193,29 +209,7 @@ if by_id:
                            "The comparison with public transport needs a start point that can be found."),
                         icon=":material/train:")
         with table_tab:
-            render_garage_table(shown, best_id, inputs["max_price_chf"])
+            render_garage_table(shown, best_id, inputs["max_price_chf"], has_forecast(city))
 
 # --- Footer -----------------------------------------------------------------------------
-anchor(ABOUT_ANCHOR)
-notes = [tr("Belegung: PLS Zürich via ParkenDD (CC-0)", "Occupancy: PLS Zürich via ParkenDD (CC-0)"),
-         tr("ÖV: transport.opendata.ch", "Public transport: transport.opendata.ch")]
-if backend.prices_are_placeholders():
-    notes.append(tr("Preise: Platzhalter", "Prices: placeholders"))
-notes.append(tr("Adresssuche: © OpenStreetMap-Mitwirkende (Nominatim)",
-                "Address search: © OpenStreetMap contributors (Nominatim)"))
-if backend.uses_synthetic_db():
-    notes.append(tr("Messverlauf: synthetische Daten", "Measurement history: synthetic data"))
-with st.container(key="footer"):
-    st.markdown(logo_html(), unsafe_allow_html=True)
-    st.markdown(
-        '<div class="pk-footer-text">'
-        + tr("Parkitunity vergleicht die Parkhäuser der Stadt Zürich mit dem Weg zu deinem Ziel. Wie viele Plätze bei "
-             "deiner Ankunft frei sind, sagt ein Machine-Learning-Modell aus dem bisherigen Belegungsverlauf jedes "
-             "Parkhauses voraus.",
-             "Parkitunity compares the car parks of the city of Zurich with the way to your destination. A machine "
-             "learning model predicts from the occupancy history of each car park how many spaces will be free "
-             "when you arrive.")
-        + "</div>",
-        unsafe_allow_html=True,
-    )
-    st.caption(" · ".join(notes))
+render_footer(city)

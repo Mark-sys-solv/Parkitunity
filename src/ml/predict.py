@@ -27,6 +27,10 @@ a garage was filling up, this gave far too many free spaces for the first
 minutes, e.g. 130 measured -> 168 -> 129.)
 
 Without model or history, the current live value is returned.
+
+Every city with history has its own model file (Zurich: ``model.pkl``, Basel:
+``model_basel.pkl``, see ``model_paths``); a garage uses the model that knows it.
+The other cities have no model, so their "forecast" is the current value.
 """
 
 import logging
@@ -40,6 +44,7 @@ import pandas as pd
 import streamlit as st
 
 from src.config import (
+    BASEL_MODEL_PATH,
     DB_PATH,
     FEATURE_FREQ_MIN,
     FORECAST_CURVE_HOURS,
@@ -48,7 +53,7 @@ from src.config import (
     PARKING_CACHE_TTL_S,
     ZURICH_TZ,
 )
-from src.data import database, parking_api
+from src.data import database, garages
 from src.data.http_utils import TimedCache
 from src.ml.features import add_features, zurich_holidays
 
@@ -90,7 +95,7 @@ def load_model(path=None) -> dict | None:
     return _load_bundle(str(path), path.stat().st_mtime)
 
 
-@st.cache_resource(show_spinner=False, max_entries=2)  # Streamlit keeps the result in memory
+@st.cache_resource(show_spinner=False, max_entries=4)  # Streamlit keeps the results in memory (2 cities)
 def _load_bundle(path: str, mtime: float) -> dict | None:
     """Read the model file once (``mtime``: a newer file is read again)."""
     try:
@@ -106,6 +111,32 @@ def _load_bundle(path: str, mtime: float) -> dict | None:
             logger.error("%s is not a valid model bundle (missing %r)", path, key)
             return None
     return bundle
+
+
+def model_paths() -> dict:
+    """City key -> model file, for every city that can have an ML model.
+
+    AI citation: written with Claude Code (Anthropic) on 2026-12-03. A function
+    (not a constant), so the tests can replace ``MODEL_PATH`` and ``BASEL_MODEL_PATH``.
+    """
+    return {"zurich": MODEL_PATH, "basel": BASEL_MODEL_PATH}
+
+
+def has_model(city: str) -> bool:
+    """True if a trained model for this city can be loaded (the UI says so if not)."""
+    path = model_paths().get(city)
+    if path is None:
+        return False  # e.g. Geneva: no history to learn from yet
+    return load_model(path) is not None
+
+
+def _bundle_for(garage_id: str) -> dict | None:
+    """The model bundle that knows this garage (Zurich's or Basel's), or None."""
+    for path in model_paths().values():
+        bundle = load_model(path)
+        if bundle is not None and garage_id in bundle["garages"]:
+            return bundle
+    return None
 
 
 def model_info() -> dict | None:
@@ -133,7 +164,7 @@ def predict_free(garage_id: str, timestamps) -> np.ndarray:
         times = [timestamps]
     else:
         times = list(timestamps)
-    garage = parking_api.get_garage(garage_id)
+    garage = garages.get_garage(garage_id)  # any city (garages.py); Zurich as before via parking_api
     history = _history(garage_id)
 
     values = []
@@ -272,9 +303,9 @@ def _model_input(history: pd.DataFrame, garage_id: str, now: pd.Timestamp):
         ``(bundle, latest, x)``, or ``None`` without a model, for a garage the
         model does not know, or if the latest measurement is too old.
     """
-    bundle = load_model()
+    bundle = _bundle_for(garage_id)
     known = history[history["timestamp"] <= now + NOW_TOLERANCE]
-    if bundle is None or garage_id not in bundle["garages"] or known.empty:
+    if bundle is None or known.empty:
         return None
     latest = known.iloc[-1]
     if now - latest["timestamp"] > MAX_AGE:
@@ -287,7 +318,8 @@ def _model_input(history: pd.DataFrame, garage_id: str, now: pd.Timestamp):
         "capacity": [latest["capacity"]],
         "free": [latest["free_spots"]],
     })
-    row = add_features(row, bundle["garages"])
+    city = bundle["info"].get("city", "zurich")  # older model files: Zurich
+    row = add_features(row, bundle["garages"], city)
     x = row[bundle["features"]].astype(float)
     # Missing values are filled like in training: capacity of the garage, otherwise the median.
     x["capacity"] = x["capacity"].fillna(bundle["capacities"].get(garage_id))
@@ -325,9 +357,9 @@ def _forecasts_later(history: pd.DataFrame, garage_id: str, now: pd.Timestamp) -
 
 
 def _typical_value(history: pd.DataFrame, when: pd.Timestamp) -> float | None:
-    """Mean free spots at the same weekday and time of day (±15 min).
+    """Mean free spots at the same weekday and time of day (±15 min; hourly data: interpolated).
 
-    Public holidays count as Sundays.
+    Public holidays count as Sundays (Zurich's calendar; Basel's differs only on 2 January).
     """
     local = history["timestamp"].dt.tz_convert(ZURICH_TZ)
     when_local = when.tz_convert(ZURICH_TZ)
@@ -348,11 +380,29 @@ def _typical_value(history: pd.DataFrame, when: pd.Timestamp) -> float | None:
     difference = (minute - when_minute).abs()
     difference = np.minimum(difference, 1440 - difference)
 
-    same_slot = (day_type == when_type) & (difference <= 15)
-    values = history.loc[same_slot, "free_spots"]
+    same_day = day_type == when_type
+    if _is_hourly(history):
+        # Basel's history has one value per hour. Weighted mean of the values less than 60 minutes
+        # away, the nearer the heavier (weight 60 - minutes away): at 20:20 the 20:00 values count
+        # twice as much as the 21:00 values - a straight line from one full hour to the next.
+        near = same_day & (difference < 60)
+        if not near.any():
+            return None
+        weights = 60 - difference[near]
+        values = history.loc[near, "free_spots"].astype(float)
+        return float((values * weights).sum() / weights.sum())
+
+    values = history.loc[same_day & (difference <= 15), "free_spots"]
     if len(values) == 0:
         return None
     return float(values.mean())
+
+
+def _is_hourly(history: pd.DataFrame) -> bool:
+    """True if the measurements are about an hour apart (Basel), not a few minutes (Zurich)."""
+    if len(history) < 3:
+        return False
+    return history["timestamp"].diff().median() > pd.Timedelta(minutes=30)
 
 
 # --- Measurements ------------------------------------------------------------------------
@@ -379,7 +429,7 @@ def _history(garage_id: str) -> pd.DataFrame:
 
     garage = None
     if not synthetic:
-        garage = parking_api.get_garage(garage_id)
+        garage = garages.get_garage(garage_id)
     if garage is not None and garage.free_spots is not None and garage.updated_at is not None:
         frames.append(pd.DataFrame({
             "timestamp": [pd.Timestamp(garage.updated_at).tz_convert("UTC")],

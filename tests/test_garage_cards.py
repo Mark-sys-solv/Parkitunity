@@ -5,8 +5,8 @@ import pytest
 
 from src import config
 from src.data import parking_api
+from src.ui import backend
 from src.ui.garage_cards import card_labels, other_title
-from src.ui.styles import free_color_class
 
 
 def _top(*rows: tuple) -> pd.DataFrame:
@@ -34,9 +34,9 @@ def test_ties_and_unknown_prices_have_no_winner() -> None:
     assert card_labels(_top((5, 5, 4.0, 50)), "most_spots") == ["Most free spaces"]
 
 
-@pytest.mark.parametrize("free, css_class", [(50, "pk-green"), (49, "pk-orange"), (10, "pk-orange"), (9, "pk-red"), (0, "pk-red")])
-def test_free_color(free: int, css_class: str) -> None:
-    assert free_color_class(free) == css_class
+@pytest.mark.parametrize("free, color", [(50, "green"), (49, "orange"), (10, "orange"), (9, "red"), (0, "red")])
+def test_free_color(free: int, color: str) -> None:
+    assert backend.free_color(free) == color
 
 
 def test_is_dummy() -> None:

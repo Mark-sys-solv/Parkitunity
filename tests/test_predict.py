@@ -258,3 +258,49 @@ def test_old_model_file_without_extra_models_still_works(use_trained, monkeypatc
     monkeypatch.setattr(predict, "load_model", lambda path=None: bundle)
     value = predict.predict_free(GARAGE, datetime.now() + timedelta(hours=3))[0]
     assert 0 <= value <= CAPACITY
+
+
+# AI citation: the tests below were written with Claude Code (Anthropic) on 2026-12-03.
+
+
+def test_every_garage_uses_the_model_of_its_city(use_trained, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import joblib
+
+    zurich = predict.load_model()
+    basel = dict(zurich, garages=["baselparkhauscity"], info=dict(zurich["info"], city="basel"))
+    basel_path = tmp_path / "model_basel.pkl"
+    joblib.dump(basel, basel_path)
+    monkeypatch.setattr(predict, "BASEL_MODEL_PATH", basel_path)
+    assert predict.has_model("zurich") and predict.has_model("basel")
+    assert not predict.has_model("geneva")  # no history, so no model file at all
+    assert predict._bundle_for(GARAGE)["info"]["city"] == "zurich"
+    assert predict._bundle_for("baselparkhauscity")["info"]["city"] == "basel"
+    assert predict._bundle_for("geneva-80") is None  # a garage of Geneva: no model knows it
+
+
+def test_has_model_is_false_without_the_model_file() -> None:
+    assert not predict.has_model("zurich") and not predict.has_model("basel")  # conftest: no model files
+
+
+def _hourly_history() -> pd.DataFrame:
+    """Two weeks with one value per hour (like Basel); the value is 10 x the hour of day."""
+    local = pd.date_range("2026-11-02 00:00", periods=14 * 24, freq="h", tz="Europe/Zurich")
+    return pd.DataFrame({"timestamp": local.tz_convert("UTC"), "garage_id": "baselparkhauscity",
+                         "free_spots": local.hour * 10.0, "capacity": 1114.0})
+
+
+def test_typical_week_of_hourly_history_is_a_straight_line() -> None:
+    history = _hourly_history()
+    assert predict._is_hourly(history)
+    monday = pd.Timestamp("2026-11-16 20:00", tz="Europe/Zurich").tz_convert("UTC")
+    assert predict._typical_value(history, monday) == pytest.approx(200)
+    # 20:20 lies a third of the way from 20:00 (200) to 21:00 (210); without the line it would be missing or 200.
+    assert predict._typical_value(history, monday + pd.Timedelta(minutes=20)) == pytest.approx(203.33, abs=0.01)
+    assert predict._typical_value(history, monday + pd.Timedelta(minutes=30)) == pytest.approx(205)
+
+
+def test_measurements_minutes_apart_are_not_hourly() -> None:
+    times = pd.date_range("2026-11-02", periods=50, freq="5min", tz="UTC")
+    history = pd.DataFrame({"timestamp": times, "garage_id": GARAGE, "free_spots": 100.0, "capacity": 222.0})
+    assert not predict._is_hourly(history)
+    assert not predict._is_hourly(history.head(2))  # too few to say

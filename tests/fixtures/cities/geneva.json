@@ -1,0 +1,171 @@
+{
+ "hasZ": false,
+ "exceededTransferLimit": false,
+ "hasM": false,
+ "globalIdFieldName": "globalid",
+ "objectIdFieldName": "objectid",
+ "fields": [
+  {
+   "visible": true,
+   "defaultValue": null,
+   "type": "esriFieldTypeInteger",
+   "modelName": "id",
+   "name": "id",
+   "alias": "id"
+  },
+  {
+   "visible": true,
+   "defaultValue": null,
+   "length": 2048,
+   "type": "esriFieldTypeString",
+   "modelName": "nom",
+   "name": "nom",
+   "alias": "nom"
+  },
+  {
+   "visible": true,
+   "defaultValue": null,
+   "type": "esriFieldTypeInteger",
+   "modelName": "placeDisponible",
+   "name": "placedisponible",
+   "alias": "placeDisponible"
+  },
+  {
+   "visible": true,
+   "defaultValue": null,
+   "length": 29,
+   "type": "esriFieldTypeDate",
+   "modelName": "date",
+   "name": "date",
+   "alias": "date"
+  },
+  {
+   "visible": true,
+   "defaultValue": null,
+   "type": "esriFieldTypeInteger",
+   "modelName": "etat",
+   "name": "etat",
+   "alias": "etat"
+  },
+  {
+   "visible": true,
+   "defaultValue": null,
+   "type": "esriFieldTypeInteger",
+   "modelName": "capacite",
+   "name": "capacite",
+   "alias": "capacite"
+  },
+  {
+   "visible": true,
+   "defaultValue": null,
+   "length": 8,
+   "type": "esriFieldTypeOID",
+   "modelName": "objectid",
+   "name": "objectid",
+   "alias": "objectid"
+  },
+  {
+   "visible": true,
+   "defaultValue": null,
+   "length": 38,
+   "type": "esriFieldTypeGlobalID",
+   "modelName": "globalid",
+   "name": "globalid",
+   "alias": "globalid"
+  },
+  {
+   "defaultValue": null,
+   "name": "created_user",
+   "length": 255,
+   "alias": "created_user",
+   "type": "esriFieldTypeString"
+  },
+  {
+   "defaultValue": null,
+   "name": "created_date",
+   "length": 29,
+   "alias": "created_date",
+   "type": "esriFieldTypeDate"
+  },
+  {
+   "defaultValue": null,
+   "name": "last_edited_user",
+   "length": 255,
+   "alias": "last_edited_user",
+   "type": "esriFieldTypeString"
+  },
+  {
+   "defaultValue": null,
+   "name": "last_edited_date",
+   "length": 29,
+   "alias": "last_edited_date",
+   "type": "esriFieldTypeDate"
+  }
+ ],
+ "spatialReference": {
+  "latestWkid": 4326,
+  "wkid": 4326
+ },
+ "geometryType": "esriGeometryPoint",
+ "features": [
+  {
+   "attributes": {
+    "id": 80,
+    "nom": "Alpes",
+    "placedisponible": 48,
+    "capacite": 350,
+    "date": 1796322495368
+   },
+   "geometry": {
+    "x": 6.146883774999992,
+    "y": 46.20973450600002
+   }
+  },
+  {
+   "attributes": {
+    "id": 75,
+    "nom": "Grenus",
+    "placedisponible": 261,
+    "capacite": 300,
+    "date": 1789983615014
+   },
+   "geometry": {
+    "x": 6.1432099570000105,
+    "y": 46.20669368900002
+   }
+  },
+  {
+   "attributes": {
+    "id": -1,
+    "nom": "Mont-Blanc",
+    "placedisponible": 489,
+    "capacite": 0,
+    "date": 1796322495368
+   },
+   "geometry": null
+  },
+  {
+   "attributes": {
+    "id": 60,
+    "nom": "Sous-Moulin",
+    "placedisponible": 560,
+    "capacite": 550,
+    "date": 1796322495367
+   },
+   "geometry": {
+    "x": 6.192745763999994,
+    "y": 46.190341757
+   }
+  },
+  {
+   "attributes": {
+    "id": -1,
+    "nom": "Mont-Blanc",
+    "placedisponible": 508,
+    "capacite": 0,
+    "date": 1777902768867
+   },
+   "geometry": null
+  }
+ ]
+}

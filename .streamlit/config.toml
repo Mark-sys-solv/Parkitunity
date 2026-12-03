@@ -1,4 +1,4 @@
-# Parkitunity theme: a calm dark palette and a light palette ("white mode").
+# Parkitunity theme: a premium dark palette and a light palette ("white mode").
 # The same colours are used in Python (src/ui/theme.py) for the map, the charts and
 # the small HTML parts. If you change a colour here, change it there too.
 #
@@ -18,40 +18,52 @@ buttonRadius = "10px"
 paddingTop = "1rem"
 
 [theme.dark]
-primaryColor = "#3678F5"             # blue accent: buttons, selection, recommendation
-backgroundColor = "#111318"          # page
-secondaryBackgroundColor = "#1C1F26" # cards, inputs, expanders
-textColor = "#F5F5F5"
-borderColor = "#2D313A"
-linkColor = "#6E9BF7"                # a lighter blue, easier to read as text on the dark page
+# Premium dark identity: deep navy page, slightly lighter cards, electric blue accent.
+primaryColor = "#287BFF"             # electric blue: buttons, selection, recommendation
+backgroundColor = "#080D18"          # page
+secondaryBackgroundColor = "#111A2B" # cards, inputs, expanders
+textColor = "#F5F7FF"
+borderColor = "#1D2940"
+linkColor = "#6FA8FF"                # a lighter blue, easier to read as text on the dark page
 # Status colours (alerts, badges) in the colours of the parking availability.
-greenColor = "#6CD3A5"
-orangeColor = "#EAB56A"
-yellowColor = "#EAB56A"
-redColor = "#E57373"
-blueColor = "#3678F5"
-grayColor = "#9CA3AF"
-chartCategoricalColors = ["#3678F5", "#6CD3A5", "#EAB56A", "#E57373", "#9CA3AF"]
-dataframeBorderColor = "#2D313A"
-dataframeHeaderBackgroundColor = "#1C1F26"
+greenColor = "#22C58B"
+orangeColor = "#F5B54A"
+yellowColor = "#F5B54A"
+redColor = "#FF6B6B"
+blueColor = "#287BFF"
+grayColor = "#8B9BB4"
+# Coloured text (":green[...]") and badges in exactly these colours (otherwise Streamlit makes them lighter).
+greenTextColor = "#22C58B"
+orangeTextColor = "#F5B54A"
+redTextColor = "#FF6B6B"
+blueTextColor = "#6FA8FF"
+grayTextColor = "#8B9BB4"
+chartCategoricalColors = ["#287BFF", "#22C58B", "#F5B54A", "#FF6B6B", "#8B9BB4"]
+dataframeBorderColor = "#1D2940"
+dataframeHeaderBackgroundColor = "#111A2B"
 
 [theme.light]
-# Darker shades of the same colours, so text stays readable on the white page.
-primaryColor = "#2563EB"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F5F6F8"
-textColor = "#111318"
-borderColor = "#E3E6EB"
-linkColor = "#1D4ED8"
-greenColor = "#15803D"
+# The same identity on a light page: darker shades, so text stays readable.
+primaryColor = "#1A6BF0"
+backgroundColor = "#F6F8FC"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0A1222"
+borderColor = "#E3E8F1"
+linkColor = "#1557D0"
+greenColor = "#0B8457"
 orangeColor = "#B45309"
 yellowColor = "#B45309"
-redColor = "#DC2626"
-blueColor = "#2563EB"
-grayColor = "#6B7280"
-chartCategoricalColors = ["#2563EB", "#15803D", "#B45309", "#DC2626", "#6B7280"]
-dataframeBorderColor = "#E3E6EB"
-dataframeHeaderBackgroundColor = "#F5F6F8"
+redColor = "#D92D20"
+blueColor = "#1A6BF0"
+grayColor = "#5A6A85"
+greenTextColor = "#0B8457"
+orangeTextColor = "#B45309"
+redTextColor = "#D92D20"
+blueTextColor = "#1557D0"
+grayTextColor = "#5A6A85"
+chartCategoricalColors = ["#1A6BF0", "#0B8457", "#B45309", "#D92D20", "#5A6A85"]
+dataframeBorderColor = "#E3E8F1"
+dataframeHeaderBackgroundColor = "#F6F8FC"
 
 [client]
 # Hide the developer items (Deploy, Rerun, ...) in the top bar: the page is for drivers.

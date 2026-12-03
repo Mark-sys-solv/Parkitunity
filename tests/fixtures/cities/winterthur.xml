@@ -1,0 +1,85 @@
+<?xml version='1.0' encoding="UTF-8" ?>
+<wfs:FeatureCollection
+   xmlns:ms="http://mapserver.gis.umn.edu/mapserver"
+   xmlns:gml="http://www.opengis.net/gml/3.2"
+   xmlns:wfs="http://www.opengis.net/wfs/2.0"
+   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:schemaLocation="http://mapserver.gis.umn.edu/mapserver http://stadtplan.winterthur.ch/wms/Parkleitsystem?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=ms:ParkleitsystemLayer&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B%20version%3D3.2 http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wms/1.3.0/capabilities_1_3_0.xsd http://schemas.opengis.net/sld/1.1.0/sld_capabilities.xsd/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/wms/1.3.0/capabilities_1_3_0.xsd http://schemas.opengis.net/sld/1.1.0/sld_capabilities.xsd/gml/3.2.1/gml.xsd"
+   timeStamp="2026-12-03T18:27:45" numberMatched="3" numberReturned="3">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+      		<gml:lowerCorner>2696088.758605 1261247.814537</gml:lowerCorner>
+      		<gml:upperCorner>2697570.938624 1263936.098227</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+<!-- WARNING: No featureid defined for typename 'ParkleitsystemLayer'. Output will not validate. -->
+    <wfs:member>
+      <ms:ParkleitsystemLayer>
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+        		<gml:lowerCorner>2696905.962624 1261610.921139</gml:lowerCorner>
+        		<gml:upperCorner>2696905.962624 1261610.921139</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ms:msGeometry>
+          <gml:Point gml:id=".1" srsName="urn:ogc:def:crs:EPSG::2056">
+            <gml:pos>2696905.962624 1261610.921139</gml:pos>
+          </gml:Point>
+        </ms:msGeometry>
+        <ms:UID>6fcb1b6e-3289-47ca-afc8-bde918b2cce8</ms:UID>
+        <ms:Name>Archhöfe</ms:Name>
+        <ms:BelegtePlaetze>184</ms:BelegtePlaetze>
+        <ms:FreiePlaetze>7</ms:FreiePlaetze>
+        <ms:Kapazitaet>191</ms:Kapazitaet>
+        <ms:LetzteAktualisierung>2026-12-03 18:26:23.665983+00</ms:LetzteAktualisierung>
+        <ms:Longitude>8.724753048674192</ms:Longitude>
+        <ms:Latitude>47.498109921092514</ms:Latitude>
+      </ms:ParkleitsystemLayer>
+    </wfs:member>
+<wfs:member>
+      <ms:ParkleitsystemLayer>
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+        		<gml:lowerCorner>2696809.349738 1261938.083286</gml:lowerCorner>
+        		<gml:upperCorner>2696809.349738 1261938.083286</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ms:msGeometry>
+          <gml:Point gml:id=".1" srsName="urn:ogc:def:crs:EPSG::2056">
+            <gml:pos>2696809.349738 1261938.083286</gml:pos>
+          </gml:Point>
+        </ms:msGeometry>
+        <ms:UID>1f34eff4-a09e-48dc-8c74-75526ed930aa</ms:UID>
+        <ms:Name>Bahnhof</ms:Name>
+        <ms:BelegtePlaetze>435</ms:BelegtePlaetze>
+        <ms:FreiePlaetze>18</ms:FreiePlaetze>
+        <ms:Kapazitaet>453</ms:Kapazitaet>
+        <ms:LetzteAktualisierung>2026-12-03 18:25:16.887004+00</ms:LetzteAktualisierung>
+        <ms:Longitude>8.72354213941054</ms:Longitude>
+        <ms:Latitude>47.50106622197802</ms:Latitude>
+      </ms:ParkleitsystemLayer>
+    </wfs:member>
+<wfs:member>
+      <ms:ParkleitsystemLayer>
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::2056">
+        		<gml:lowerCorner>2697015.178624 1261541.311139</gml:lowerCorner>
+        		<gml:upperCorner>2697015.178624 1261541.311139</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ms:msGeometry>
+          <gml:Point gml:id=".1" srsName="urn:ogc:def:crs:EPSG::2056">
+            <gml:pos>2697015.178624 1261541.311139</gml:pos>
+          </gml:Point>
+        </ms:msGeometry>
+        <ms:UID>b9bc8782-ee72-401d-a09e-b3783fa60150</ms:UID>
+        <ms:Name>Eulachpassage</ms:Name>
+        <ms:BelegtePlaetze>276</ms:BelegtePlaetze>
+        <ms:FreiePlaetze>4</ms:FreiePlaetze>
+        <ms:Kapazitaet>280</ms:Kapazitaet>
+        <ms:LetzteAktualisierung>2026-12-03 18:23:58.294058+00</ms:LetzteAktualisierung>
+        <ms:Longitude>8.726187136904233</ms:Longitude>
+        <ms:Latitude>47.49746783072201</ms:Latitude>
+      </ms:ParkleitsystemLayer>
+    </wfs:member>
+</wfs:FeatureCollection>

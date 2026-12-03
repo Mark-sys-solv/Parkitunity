@@ -3,9 +3,9 @@
 
 All forecast numbers come from ``predict_free`` (via the ranking and
 ``forecast_curve``), so list, car card and chart always show the same value.
+AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
 """
 
-import html
 import math
 
 import altair as alt
@@ -14,11 +14,11 @@ import streamlit as st
 
 from src import config
 from src.data import parking_api
-from src.ui import backend
+from src.ui import backend, cities
 from src.ui.garage_cards import render_number
 from src.ui.language import tr
 from src.ui import theme
-from src.ui.styles import free_color_class
+from src.ui.text import plain
 
 CHART_HEIGHT_PX = 320
 LABEL_Y_PX = 26  # vertical centre of the arrival label
@@ -145,11 +145,10 @@ def spots_text(free: int) -> str:
 def render_header(free_at_arrival: int) -> None:
     """The expected availability at arrival as a small coloured pill."""
     status = backend.status_label(backend.availability(free_at_arrival))
-    st.markdown(
-        f'<div class="pk-forecast-head"><span class="pk-muted">{html.escape(tr("Bei deiner Ankunft", "When you arrive"))}'
-        f'</span><span class="pk-pill {free_color_class(free_at_arrival)}">{html.escape(status)}</span></div>',
-        unsafe_allow_html=True,
-    )
+    with st.container(key="forecast_head", horizontal=True, horizontal_alignment="distribute",
+                      vertical_alignment="center"):
+        st.caption(plain(tr("Bei deiner Ankunft", "When you arrive")), width="content")
+        st.badge(status, color=backend.free_color(free_at_arrival))
 
 
 def garage_facts(garage: dict) -> list[tuple[str, str]]:
@@ -171,32 +170,55 @@ def garage_facts(garage: dict) -> list[tuple[str, str]]:
 
 
 def render_facts(garage: dict) -> None:
-    """The details of the garage as a small two-column list."""
-    rows = ""
-    for label, value in garage_facts(garage):
-        rows += f'<div class="pk-fact"><span class="pk-muted">{html.escape(label)}</span><span>{html.escape(value)}</span></div>'
-    st.markdown(f'<div class="pk-fact-list">{rows}</div>', unsafe_allow_html=True)
+    """The details of the garage as a small two-column list (label on the left, value on the right)."""
+    facts = garage_facts(garage)
+    with st.container(key="fact_list"):
+        for i in range(len(facts)):
+            label, value = facts[i]
+            with st.container(key=f"fact_row_{i}", horizontal=True, horizontal_alignment="distribute"):
+                st.caption(plain(label), width="content")
+                st.markdown(plain(value), width="content")
 
 
-def render_legend(has_measurement: bool) -> None:
-    """Legend below the chart."""
-    measured = ""
+def legend_items(has_measurement: bool, has_forecast: bool = True) -> list[str]:
+    """The entries of the legend below the chart as Markdown (the symbols in the blue of the chart).
+
+    Without an ML model the line is simply the current value.
+    """
+    items = []
     if has_measurement:
-        measured = f'<span><span class="pk-blue">●</span> {tr("Aktuell gemessen", "Measured now")}</span>'
+        items.append(f"**●** {plain(tr('Aktuell gemessen', 'Measured now'))}")
     forecast = tr("ML-Prognose", "ML forecast")
-    st.markdown(
-        f'<div class="pk-legend">{measured}<span><span class="pk-blue">- - -</span> {forecast}</span></div>',
-        unsafe_allow_html=True,
-    )
+    if not has_forecast:
+        forecast = tr("Aktueller Wert (keine ML-Prognose)", "Current value (no ML forecast)")
+    items.append(f"**{plain('- - -')}** {plain(forecast)}")
+    return items
 
 
-def render_forecast(garages: dict[str, dict]) -> None:
+def render_legend(has_measurement: bool, has_forecast: bool = True) -> None:
+    """Legend below the chart, centred."""
+    with st.container(key="forecast_legend", horizontal=True, horizontal_alignment="center"):
+        for item in legend_items(has_measurement, has_forecast):
+            st.caption(item, width="content")
+
+
+def render_forecast(garages: dict[str, dict], city: str = cities.DEFAULT_CITY) -> None:
     """Show the whole component: details on the left, the chart on the right.
 
     Args:
         garages: Garage id -> row of the ranking. ``st.session_state["selected_garage"]``
             must be one of the ids (app.py sets it to rank 1 by default).
+        city: Key of the chosen city. Only cities with a trained model (Zurich and
+            Basel) have an ML forecast; elsewhere the numbers are the current
+            occupancy, and the page says so.
     """
+    has_forecast = cities.has_forecast(city)
+    if not has_forecast:
+        st.info(tr(f"Für {cities.city_name(city)} gibt es noch keine ML-Prognose: Die Werte zeigen die aktuelle "
+                   "Belegung, auch für deine Ankunftszeit.",
+                   f"There is no ML forecast for {cities.city_name(city)} yet: the values show the current "
+                   "occupancy, also for your arrival time."),
+                icon=":material/info:")
     info_col, chart_col = st.columns([1, 2.1], gap="large")
 
     def garage_label(garage_id: str) -> str:
@@ -225,22 +247,22 @@ def render_forecast(garages: dict[str, dict]) -> None:
             now_col, arrival_col, time_col = st.columns(3)
             with now_col:
                 if free_now is None:
-                    render_number("–", tr("Freie Plätze aktuell", "Free spaces now"))
+                    render_number("–", tr("Freie Plätze aktuell", "Free spaces now"), "forecast_now")
                 else:
-                    render_number(str(free_now), tr("Freie Plätze aktuell", "Free spaces now"),
-                                  free_color_class(free_now))
+                    render_number(str(free_now), tr("Freie Plätze aktuell", "Free spaces now"), "forecast_now",
+                                  backend.free_color(free_now))
             with arrival_col:
-                render_number(str(free_at_arrival), tr("Frei bei Ankunft", "Free on arrival"),
-                              free_color_class(free_at_arrival))
+                render_number(str(free_at_arrival), tr("Frei bei Ankunft", "Free on arrival"), "forecast_arrival",
+                              backend.free_color(free_at_arrival))
             with time_col:
-                render_number(f"{arrival:%H:%M}", tr("Ankunft", "Arrival"))
+                render_number(f"{arrival:%H:%M}", tr("Ankunft", "Arrival"), "forecast_time")
         render_facts(garage)
 
     with chart_col:
         hours = curve_hours(arrival, pd.Timestamp(backend.now()))
         chart, visible = forecast_chart(backend.forecast_curve(selected_id, hours), free_now, arrival, free_at_arrival)
         st.altair_chart(chart, width="stretch")
-        render_legend(has_measurement=free_now is not None)
+        render_legend(has_measurement=free_now is not None, has_forecast=has_forecast)
         if not visible:
             st.caption(tr(f"Deine Ankunft ({arrival:%d.%m. %H:%M}) liegt ausserhalb des gezeigten Zeitraums.",
                           f"Your arrival ({arrival:%d.%m. %H:%M}) is outside the time shown."))

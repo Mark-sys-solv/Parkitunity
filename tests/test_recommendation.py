@@ -104,9 +104,10 @@ def test_texts(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [transfers_text(n) for n in (0, 1, 2)] == ["Direct", "1 change", "2 changes"]
     assert short_place("Bahnhof Oerlikon, Zürich") == "Bahnhof Oerlikon"
     assert short_place("47.39, 8.515") == "47.39, 8.515"
-    assert "parking time of 2.5 hours" in footnote(2.5) and "provisional placeholders" in footnote(2.5)
-    monkeypatch.setattr(config, "USE_PLACEHOLDER_PRICES", False)
-    assert "placeholders" not in footnote(2)
+    assert "parking time of 2.5 hours" in footnote(2.5) and "first-hour price" in footnote(2.5)
+    assert "placeholder" not in footnote(2)  # the prices are real now (data/garage_prices.csv)
+    monkeypatch.setattr(config, "ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H", 6.0)
+    assert "CHF 6.00/h if no price is known" in footnote(2)
 
 
 def test_time_breakdown_texts_add_up() -> None:

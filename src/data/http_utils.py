@@ -40,12 +40,37 @@ def get_json(url: str, params: dict | None = None, timeout: float = REQUEST_TIME
         retries: How many more attempts after the first one.
         backoff_s: Waiting time before the next attempt (grows with every attempt).
     """
+    return _get(url, params, timeout, retries, backoff_s, as_json=True)
+
+
+def get_text(url: str, params: dict | None = None, timeout: float = REQUEST_TIMEOUT_S,
+             retries: int = 1, backoff_s: float = 1.0) -> str | None:
+    """GET ``url`` and return the answer as text (e.g. XML), or ``None`` on failure.
+
+    AI citation: written with Claude Code (Anthropic) on 2026-12-03, for XML
+    services such as the WFS of Winterthur. Same arguments and retries as
+    ``get_json``; an empty answer counts as a failure.
+    """
+    return _get(url, params, timeout, retries, backoff_s, as_json=False)
+
+
+def _get(url: str, params: dict | None, timeout: float, retries: int, backoff_s: float, as_json: bool):
+    """The common part of ``get_json`` and ``get_text`` (see there)."""
     attempts = retries + 1
     for attempt in range(1, attempts + 1):
         try:
             response = requests.get(url, params=params, timeout=timeout, headers={"User-Agent": USER_AGENT})
             response.raise_for_status()  # raises an HTTPError for 4xx and 5xx answers
-            return response.json()
+            if as_json:
+                return response.json()
+            # Without a charset in the Content-Type (e.g. Winterthur sends only "text/xml"),
+            # requests would read the text as ISO-8859-1 and "Archhöfe" would become "ArchhÃ¶fe".
+            # XML and JSON are UTF-8 unless the server says otherwise.
+            if "charset" not in response.headers.get("Content-Type", "").lower():
+                response.encoding = "utf-8"
+            if not response.text.strip():
+                raise ValueError("empty answer")
+            return response.text
         except requests.HTTPError as error:
             status = None
             if error.response is not None:
@@ -54,7 +79,7 @@ def get_json(url: str, params: dict | None = None, timeout: float = REQUEST_TIME
             if status is not None and status < 500:
                 break  # client error: trying again does not help
         except (requests.RequestException, ValueError) as error:
-            # ValueError means the answer was not valid JSON.
+            # ValueError means the answer was not valid JSON (or was empty).
             logger.warning("GET %s failed (attempt %d/%d): %s", url, attempt, attempts, error)
         if attempt < attempts:
             _sleep(backoff_s * attempt)

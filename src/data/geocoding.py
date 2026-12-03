@@ -33,14 +33,16 @@ _rate_lock = threading.Lock()
 _last_request = 0.0  # time of our last request (time.monotonic)
 
 
-def geocode(address: str) -> tuple[float, float] | None:
+def geocode(address: str, viewbox: str | None = None) -> tuple[float, float] | None:
     """Find the coordinates of an address or place in Switzerland.
 
-    Results in the Zurich area are preferred. Coordinates typed as
-    ``"47.3697, 8.5391"`` are returned directly, without asking Nominatim.
+    Results in the area ``viewbox`` are preferred (default: Zurich). Coordinates
+    typed as ``"47.3697, 8.5391"`` are returned directly, without asking Nominatim.
 
     Args:
         address: e.g. "Bahnhofstrasse 1, Zürich" or "Kunsthaus Zürich".
+        viewbox: Preferred area as "lon_left,lat_top,lon_right,lat_bottom", e.g. of
+            another city: ``registry.get_source("basel").nominatim_viewbox()``.
 
     Returns:
         ``(lat, lon)``, or ``None`` if nothing was found or the service is
@@ -53,14 +55,16 @@ def geocode(address: str) -> tuple[float, float] | None:
     if coords is not None:
         return coords
     try:
-        return _lookup(text.lower())  # lower case: "Paradeplatz" and "paradeplatz" share a cache entry
+        if viewbox is None:
+            return _lookup(text.lower())  # lower case: "Paradeplatz" and "paradeplatz" share a cache entry
+        return _lookup(text.lower(), viewbox)
     except (requests.RequestException, ValueError, KeyError) as error:
         logger.warning("Address search for %r failed: %s", text, error)
         return None
 
 
 @st.cache_data(ttl=config.GEOCODING_CACHE_TTL_S, show_spinner=False)
-def _lookup(query: str) -> tuple[float, float] | None:
+def _lookup(query: str, viewbox: str = config.NOMINATIM_VIEWBOX) -> tuple[float, float] | None:
     """Ask Nominatim (cached).
 
     "Not found" (``None``) is cached; network errors raise an exception and
@@ -74,7 +78,7 @@ def _lookup(query: str) -> tuple[float, float] | None:
             "format": "jsonv2",
             "limit": 1,
             "countrycodes": "ch",  # only Switzerland
-            "viewbox": config.NOMINATIM_VIEWBOX,  # prefer the Zurich area ...
+            "viewbox": viewbox,  # prefer this area (default: Zurich) ...
             "bounded": 0,  # ... but also accept places outside of it
         },
         headers={"User-Agent": user_agent(), "Accept-Language": "de"},

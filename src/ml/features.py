@@ -64,7 +64,8 @@ def build_table(history: pd.DataFrame, extra_horizons_min: list[int] | None = No
     parts = []
     for garage, rows in history.groupby("garage_id"):
         # The last measurement in every 15-minute slot. Empty slots stay as NaN rows, so
-        # "4 rows later" is always exactly 1 hour later, even next to a data gap.
+        # "4 rows later" is always exactly 1 hour later, even next to a data gap. (Basel's
+        # history has one value per hour, so only every 4th slot is filled there.)
         slots = rows.set_index("timestamp")[["free_spots", "capacity"]].astype(float).resample(FREQ).last()
         part = pd.DataFrame({
             "time": slots.index.tz_convert(ZURICH_TZ),
@@ -89,11 +90,12 @@ def build_table(history: pd.DataFrame, extra_horizons_min: list[int] | None = No
     return table
 
 
-def add_features(table: pd.DataFrame, garages: list[str]) -> pd.DataFrame:
+def add_features(table: pd.DataFrame, garages: list[str], city: str = "zurich") -> pd.DataFrame:
     """Add the feature columns to a table with ``time``, ``garage``, ``capacity`` and ``free``.
 
     Args:
         garages: All garage names; the position in this list is the ``garage_id`` number.
+        city: Key of the city (for its public holidays), e.g. "zurich" or "basel".
     """
     table = table.copy()
     table["hour"] = table["time"].dt.hour
@@ -105,7 +107,7 @@ def add_features(table: pd.DataFrame, garages: list[str]) -> pd.DataFrame:
         garage_numbers[name] = number
     table["garage_id"] = table["garage"].map(garage_numbers)
 
-    holidays = zurich_holidays(table["time"].dt.year.unique())
+    holidays = city_holidays(city, table["time"].dt.year.unique())
     table["is_holiday"] = table["time"].dt.date.isin(holidays).astype(int)  # True/False -> 1/0
     return table
 
@@ -154,3 +156,22 @@ def zurich_holidays(years) -> set[date]:
         for offset in [-2, 1, 39, 50]:
             days.add(easter + timedelta(days=offset))
     return days
+
+
+def basel_holidays(years) -> set[date]:
+    """Public holidays in the canton of Basel-Stadt in the given years.
+
+    The same days as ``zurich_holidays`` without Berchtoldstag: 2 January is a
+    normal working day in Basel.
+    """
+    days = zurich_holidays(years)
+    for year in years:
+        days.discard(date(int(year), 1, 2))
+    return days
+
+
+def city_holidays(city: str, years) -> set[date]:
+    """Public holidays of a city: Basel's own calendar, Zurich's for every other city."""
+    if city == "basel":
+        return basel_holidays(years)
+    return zurich_holidays(years)

@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.ml.features import FEATURES, TARGET, add_features, build_table, easter_sunday, zurich_holidays
+from src.ml.features import (FEATURES, TARGET, add_features, basel_holidays, build_table, city_holidays,
+                               easter_sunday, zurich_holidays)
 
 START = pd.Timestamp("2026-12-17 23:00", tz="UTC")  # = 18 Dec 00:00 in Zurich
 
@@ -70,6 +71,14 @@ def test_zurich_holidays_include_berchtoldstag() -> None:
     assert date(2027, 1, 2) in days  # Berchtoldstag (added manually)
     assert date(2027, 8, 1) in days  # national day
     assert date(2027, 3, 26) in days  # Good Friday
+
+
+def test_basel_holidays_have_no_berchtoldstag() -> None:
+    days = basel_holidays((2026,))
+    assert date(2026, 1, 2) not in days  # a normal working day in Basel
+    assert date(2026, 4, 3) in days and date(2026, 5, 1) in days  # Good Friday and Labour Day
+    assert city_holidays("basel", (2026,)) == days
+    assert city_holidays("zurich", (2026,)) == city_holidays("geneva", (2026,)) == zurich_holidays((2026,))
 
 
 # AI citation: written with Claude Code (Anthropic) on 2026-11-28.

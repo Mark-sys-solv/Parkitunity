@@ -7,6 +7,7 @@ Usage:
     python -m src.ml.train --db data/synthetic.db   # development with synthetic data
     python -m src.ml.train --holiday                # optional extra feature: public holidays
     python -m src.ml.train --long-horizons          # only the 1-hour model (faster)
+    python -m src.ml.train --city basel             # the model of Basel (models/model_basel.pkl)
 
 Steps (the Assignment 11 pattern):
 1. Build the table: one row per garage per 15 minutes, target ``free_in_1h``.
@@ -18,6 +19,9 @@ Steps (the Assignment 11 pattern):
 5. Repeat steps 2 to 4 for later arrivals (``LONG_HORIZONS_MIN``, e.g. 2, 3, 4
    and 6 hours ahead): one extra model per horizon, chosen the same way.
 6. Save the models with joblib, so the app does not have to train.
+
+Every city with history has its own model (``--city``, default Zurich). All
+cities share one database; training takes only the garages of the chosen city.
 """
 
 import argparse
@@ -38,10 +42,12 @@ from sklearn.preprocessing import RobustScaler
 from sklearn.tree import DecisionTreeRegressor
 
 from src.config import (
+    BASEL_MODEL_PATH,
     DB_PATH,
     DOCS_DIR,
     FORECAST_HORIZON_MIN,
     LONG_HORIZONS_MIN,
+    ML_CITY_ID_PREFIXES,
     MODEL_PATH,
     SYNTHETIC_DB_PATH,
     TEST_DAYS,
@@ -56,6 +62,16 @@ MIN_TRAIN_ROWS = 1_000
 MIN_EVAL_ROWS = 200  # for validation and test
 SAMPLE_ROWS = 20_000  # rows used for the train MAE and the feature importance (to save time)
 BASELINE = "Baseline: same as now"
+
+# Per city: the model file, the folder of the report, the name and where the history comes from.
+# AI citation: the cities were added with Claude Code (Anthropic) on 2026-12-03.
+CITY_MODEL_PATHS = {"zurich": MODEL_PATH, "basel": BASEL_MODEL_PATH}
+CITY_DOCS_DIRS = {"zurich": DOCS_DIR, "basel": DOCS_DIR / "basel"}
+CITY_NAMES = {"zurich": "Zurich", "basel": "Basel"}
+CITY_SOURCES = {
+    "zurich": "ParkenDD history, one row per garage per 15 minutes",
+    "basel": "Open Data Basel-Stadt (dataset 100014), one row per garage per hour",
+}
 
 
 def make_models() -> dict:
@@ -86,18 +102,24 @@ def feature_columns(use_holiday: bool = False) -> list[str]:
     return columns
 
 
-def load_dataset(db_path: Path, long_horizons: list[int] | None = None) -> pd.DataFrame:
+def load_dataset(db_path: Path, long_horizons: list[int] | None = None, city: str | None = None) -> pd.DataFrame:
     """Load the history and return the finished table (rows without free or target are dropped).
 
     ``long_horizons`` adds one target column per extra horizon (see ``features.target_column``);
-    those may be NaN near the end of the data.
+    those may be NaN near the end of the data. ``city`` (e.g. "basel") keeps only the garages
+    of that city; ``None`` keeps every garage in the database.
     """
     history = database.load_history(db_path=db_path)
+    if city is not None:
+        prefix = ML_CITY_ID_PREFIXES[city]  # e.g. "basel" -> ids like "baselparkhauscity"
+        history = history[history["garage_id"].str.startswith(prefix)]
     if history.empty:
         raise SystemExit(f"No occupancy data in {db_path}. {_DATA_HINT}")
     table = build_table(history, long_horizons).dropna(subset=["free", TARGET])
     garages = sorted(table["garage"].unique())
-    return add_features(table, garages).reset_index(drop=True)
+    if city is None:
+        city = "zurich"  # the public holidays of Zurich
+    return add_features(table, garages, city).reset_index(drop=True)
 
 
 def time_split(data: pd.DataFrame, validation_days: int = VALIDATION_DAYS, test_days: int = TEST_DAYS,
@@ -293,13 +315,13 @@ def _long_horizon_lines(info: dict) -> list[str]:
 
 def write_report(results: pd.DataFrame, importance: pd.Series, info: dict, path: Path) -> None:
     """Write the results as a Markdown report (docs/model_report.md)."""
-    lines = ["# Occupancy model - evaluation", ""]
+    lines = [f"# Occupancy model {CITY_NAMES[info['city']]} - evaluation", ""]
     if info["data_source"] == "synthetic":
         lines.append("> ⚠️ **Trained on SYNTHETIC data** - for development only, not real results.")
         lines.append("")
 
     lines.append(f"- Target: free spaces **{info['horizon_min']} min** ahead, per garage (regression)")
-    lines.append(f"- Data: {info['data_source']}, {info['n_garages']} garages, one row per garage per 15 minutes")
+    lines.append(f"- Data: {info['data_source']}, {info['n_garages']} garages, {CITY_SOURCES[info['city']]}")
     lines.append(f"- Features: {', '.join(info['features'])}")
     lines.append("- Split by time (no shuffling):")
     for name, (first, last, rows) in info["periods"].items():
@@ -349,22 +371,29 @@ def main() -> None:
     """Run the whole training (see the steps at the top of the file)."""
     parser = argparse.ArgumentParser(description="Train the parking occupancy forecast.")
     parser.add_argument("--db", type=Path, default=DB_PATH, help=f"SQLite file (default {DB_PATH})")
+    parser.add_argument("--city", choices=list(ML_CITY_ID_PREFIXES), default="zurich",
+                        help="train the model of this city (default zurich)")
     parser.add_argument("--holiday", action="store_true", help="add public holidays as a feature")
-    parser.add_argument("--model-path", type=Path, default=MODEL_PATH)
-    parser.add_argument("--docs-dir", type=Path, default=DOCS_DIR)
+    parser.add_argument("--model-path", type=Path, help="where to save the model (default: the file of the city)")
+    parser.add_argument("--docs-dir", type=Path, help="folder of the report (default: the folder of the city)")
     parser.add_argument(
         "--long-horizons", type=int, nargs="*", default=LONG_HORIZONS_MIN,
         help=f"extra models for later arrivals, minutes ahead (default {LONG_HORIZONS_MIN}; no value = none)",
     )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if args.model_path is None:
+        args.model_path = CITY_MODEL_PATHS[args.city]
+    if args.docs_dir is None:
+        args.docs_dir = CITY_DOCS_DIRS[args.city]
+    print(f"Training the model of {CITY_NAMES[args.city]} -> {args.model_path}\n")
 
     synthetic = database.is_synthetic(args.db)
     if synthetic:
         print("⚠️  Training on SYNTHETIC data - results are for development only!\n")
 
     # 1. Table and 2. split by time
-    data = load_dataset(args.db, args.long_horizons)
+    data = load_dataset(args.db, args.long_horizons, args.city)
     columns = feature_columns(args.holiday)
     train, validation, test = time_split(data)
     capacities, medians = learn_fill_values(train, columns)
@@ -403,6 +432,7 @@ def main() -> None:
         data_source = "real"
     info = {
         "model_name": best_name,
+        "city": args.city,  # predict.py uses it for the public holidays of the city
         "data_source": data_source,
         "trained_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "horizon_min": FORECAST_HORIZON_MIN,
@@ -443,7 +473,8 @@ def main() -> None:
         data_note = "SYNTHETIC DATA – development only"
     else:
         data_note = "real data"
-    subtitle = f"{best_name}, forecast {FORECAST_HORIZON_MIN} min ahead, validation set · {data_note}"
+    subtitle = (f"{CITY_NAMES[args.city]}: {best_name}, forecast {FORECAST_HORIZON_MIN} min ahead, "
+                f"validation set · {data_note}")
     save_importance_svg(importance, "What the model looks at", subtitle, args.docs_dir / "feature_importance.svg")
     write_report(results, importance, info, args.docs_dir / "model_report.md")
     print(f"Saved report to {args.docs_dir}/")
@@ -451,7 +482,8 @@ def main() -> None:
 
 _DATA_HINT = (
     f"The model needs more than {VALIDATION_DAYS + TEST_DAYS} days of data (validation + test period). "
-    "Download the history first: python -m src.data.download_history - or, for quick development, "
+    "Download the history first: python -m src.data.download_history (Zurich) or "
+    "python -m src.data.download_basel (Basel) - or, for quick development, "
     "use synthetic data: python notebooks/generate_synthetic_data.py && "
     f"python -m src.ml.train --db {SYNTHETIC_DB_PATH.relative_to(SYNTHETIC_DB_PATH.parents[1])}"
 )

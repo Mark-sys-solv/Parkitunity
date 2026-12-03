@@ -87,12 +87,26 @@ def test_main_saves_model_plot_and_report(
     bundle = joblib.load(model_path)
     assert bundle["info"]["data_source"] == "synthetic"
     assert bundle["info"]["horizon_min"] == 60
+    assert bundle["info"]["city"] == "zurich"  # the default city
     assert bundle["features"] == FEATURES and bundle["garages"] == sorted(GARAGES)
     assert bundle["info"]["test_mae"] > 0 and bundle["info"]["baseline_test_mae"] > 0
     svg = (docs / "feature_importance.svg").read_text()
     assert svg.startswith("<svg") and svg.count("<rect") == 1 + len(FEATURES)
     report = (docs / "model_report.md").read_text()
     assert "SYNTHETIC" in report and train.BASELINE in report
+    assert report.startswith("# Occupancy model Zurich")
+
+
+def test_load_dataset_keeps_only_the_garages_of_the_city(tmp_path: Path) -> None:
+    """All cities share one database: training takes the garages of one city only."""
+    db = tmp_path / "two_cities.db"
+    df = gen.generate(weeks=1, seed=1, end=END)
+    zurich = df[df["garage_id"] == GARAGES[0]]
+    basel = zurich.assign(garage_id="baselparkhauscity")
+    gen.write_db(pd.concat([zurich, basel]), db, seed=1)
+    assert set(train.load_dataset(db, city="basel")["garage"]) == {"baselparkhauscity"}
+    assert set(train.load_dataset(db, city="zurich")["garage"]) == {GARAGES[0]}
+    assert set(train.load_dataset(db)["garage"]) == {GARAGES[0], "baselparkhauscity"}  # no city: every garage
 
 
 def test_too_little_data_gives_a_helpful_error(tmp_path: Path) -> None:

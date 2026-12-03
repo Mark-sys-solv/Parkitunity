@@ -98,6 +98,16 @@ FEATURE_FREQ_MIN: int = 15  # time grid of the features (history is resampled to
 VALIDATION_DAYS: int = 14  # the 2 weeks before the test period: compare the models
 TEST_DAYS: int = 14  # the newest 2 weeks: final result of the best model, used once
 
+# Cities with their own ML model. All cities share one database, so training takes only the garages
+# whose id starts with these letters (python -m src.ml.train --city basel). The other cities have no
+# history to learn from yet (see docs/swiss_parking_sources.md): the app shows their current occupancy.
+ML_CITY_ID_PREFIXES: dict[str, str] = {"zurich": "zuerich", "basel": "basel"}
+BASEL_MODEL_PATH: Path = MODELS_DIR / "model_basel.pkl"  # Zurich's model is MODEL_PATH
+# Basel's occupancy history: one value per garage per hour since February 2019, CC BY 4.0
+# (dataset 100014 of Open Data Basel-Stadt; written by src/data/download_basel.py).
+BASEL_HISTORY_URL: str = "https://data.bs.ch/api/explore/v2.1/catalog/datasets/100014/exports/csv"
+BASEL_HISTORY_CSV_PATH: Path = PROCESSED_DATA_DIR / "history_basel.csv"
+
 # --- Recommendation: assumptions -------------------------------------------------
 # All numbers below are rough, documented assumptions. Change them here – the
 # recommendation code (src/recommendation/) reads them from this file only.
@@ -133,49 +143,29 @@ COST_PER_KM_CHF: float = 0.20
 DEFAULT_PARKING_HOURS: float = 2.0  # assumed length of stay
 PARKING_HOURS_RANGE: tuple[float, float, float] = (0.5, 8.0, 0.5)  # slider: min, max, step
 
-# ParkenDD provides no prices. Until a real price source exists, garages get
-# PLACEHOLDER hourly rates (PLACEHOLDER_RATES_CHF below). Set to false
-# once real prices are available.
-USE_PLACEHOLDER_PRICES: bool = True
-# PLACEHOLDER hourly rates in CHF – rough guesses, NOT real prices.
-PLACEHOLDER_RATES_CHF: dict[str, float] = {
-    "zuerichparkhausaccu": 2.0,
-    "zuerichparkhausalbisriederplatz": 2.5,
-    "zuerichparkhausbleicherweg": 4.5,
-    "zuerichparkhauscentereleven": 2.0,
-    "zuerichparkhauscityparking": 4.0,
-    "zuerichparkhauscityport": 3.0,
-    "zuerichparkhauscrowneplaza": 3.5,
-    "zuerichparkhausdorflinde": 2.0,
-    "zuerichparkhausfeldegg": 3.5,
-    "zuerichparkhausglobus": 5.0,
-    "zuerichparkhaushardauii": 2.0,
-    "zuerichparkhaushauptbahnhof": 6.0,
-    "zuerichparkhaushohepromenade": 4.0,
-    "zuerichparkhausjelmoli": 5.0,
-    "zuerichparkhausjungholz": 2.0,
-    "zuerichparkhausmaxbillplatz": 2.5,
-    "zuerichparkhausmessezuerichag": 3.0,
-    "zuerichparkhausnordhaus": 2.5,
-    "zuerichparkhausoctavo": 2.5,
-    "zuerichparkhausopéra": 4.5,
-    "zuerichparkhauspwest": 2.5,
-    "zuerichparkhausparkhyatt": 5.0,
-    "zuerichparkhausparkside": 3.0,
-    "zuerichparkhauspfingstweid": 2.5,
-    "zuerichparkhausstampfenbach": 3.5,
-    "zuerichparkhaustalgarten": 4.0,
-    "zuerichparkhaususznord": 3.5,
-    "zuerichparkhausuniirchel": 2.0,
-    "zuerichparkhausurania": 4.5,
-    "zuerichparkhausutoquai": 4.0,
-    "zuerichparkhauszueri11shopping": 2.0,
-    "zuerichparkhauszuerichhorn": 3.5,
-    "zuerichparkplatztheater11": 2.5,
-    "zuerichparkplatzuszsued": 3.5,
-}
-PLACEHOLDER_DEFAULT_RATE_CHF: float = 3.5  # garages that are not in the list
+# Hourly prices (src/data/prices.py). The live sources have no prices, so they were copied
+# by hand from the official websites of the parking guidance systems of Zurich, Basel and
+# St. Gallen on PRICES_CHECKED_ON. One row per garage, with its source page, in
+# GARAGE_PRICES_FILE. The price is that of the FIRST HOUR on a weekday during the day;
+# many garages get more expensive after that, so long stays come out a bit too cheap.
+# Winterthur and Geneva have no prices (see docs/swiss_parking_sources.md).
+GARAGE_PRICES_FILE: Path = DATA_DIR / "garage_prices.csv"
+PRICES_CHECKED_ON: str = "2026-12-03"  # check the websites again from time to time
 
 # If true, the app skips live parking data entirely. If false (default), live
 # data is used and dummy data only serves as a fallback when the API fails.
 USE_DUMMY_DATA: bool = os.getenv("PARKITUNITY_USE_DUMMY_DATA", "false").lower() == "true"
+
+# --- Swiss cities (src/data/cities/) ---------------------------------------------------
+# AI citation: added with Claude Code (Anthropic) on 2026-12-03.
+# Every city has its own adapter; the sources, licences and checks are documented in
+# docs/swiss_parking_sources.md. Zurich keeps its existing ParkenDD integration above.
+DEFAULT_CITY: str = "zurich"
+CITY_TIMEOUT_S: int = 15  # seconds per request; the slowest source (ParkenDD) needs ~5 s
+CITY_CACHE_TTL_S: int = PARKING_CACHE_TTL_S  # every source is asked at most once a minute
+# A garage whose last update is older than this has no current occupancy: its numbers are
+# set to "unknown" (NaN) instead of being shown as live. The sources update every 1-5 minutes;
+# Zurich's feed lags up to ~15 minutes, so one hour leaves enough room.
+MAX_DATA_AGE_MIN: int = 60
+# Rough area of Switzerland (lat_min, lat_max, lon_min, lon_max) to catch wrong coordinates.
+SWITZERLAND_BOUNDS: tuple[float, float, float, float] = (45.8, 47.9, 5.9, 10.6)

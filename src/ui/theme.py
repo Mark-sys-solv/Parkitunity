@@ -19,41 +19,43 @@ from urllib.parse import urlencode
 import streamlit as st
 
 DARK = {
-    "background": "#111318",  # page
-    "surface": "#1C1F26",  # cards and inputs
-    "accent": "#3678F5",  # primary blue: buttons, the selected and the recommended car park
-    "accent_text": "#8FB3FA",  # the accent as text colour: easier to read on the dark page
-    "text": "#F5F5F5",  # main text
-    "text_muted": "#9CA3AF",  # secondary text
-    "border": "#2D313A",  # thin lines around cards
-    "border_hover": "#3A3F4A",  # a card border when the mouse is over it
-    "shadow": "rgba(0, 0, 0, 0.25)",  # below the search bar
+    "background": "#080D18",  # page: deep navy
+    "surface": "#111A2B",  # cards and inputs
+    "accent": "#287BFF",  # electric blue: buttons, the selected and the recommended car park
+    "accent_text": "#6FA8FF",  # the accent as text colour: easier to read on the dark page
+    "text": "#F5F7FF",  # main text
+    "text_muted": "#8B9BB4",  # secondary text
+    "border": "#1D2940",  # thin lines around cards
+    "border_hover": "#2C3B58",  # a card border when the mouse is over it
+    "shadow": "rgba(0, 0, 0, 0.45)",  # below the search bar and the cards
+    "nav": "rgba(8, 13, 24, 0.78)",  # see-through background of the navigation bar
     # Parking availability (traffic light), always shown together with a text label.
-    "available": "#6CD3A5",  # green: plenty of free spaces
-    "limited": "#EAB56A",  # amber: getting tight
-    "unavailable": "#E57373",  # red: almost full
-    "over_budget": "#5B616E",  # grey: more expensive than the user's price limit
-    "on_status": "#111318",  # text on a traffic-light colour (the dark colours are light, so dark text)
-    "marker": "#F5F5F5",  # start and destination on the map: white on the dark map
+    "available": "#22C58B",  # green: plenty of free spaces
+    "limited": "#F5B54A",  # amber: getting tight
+    "unavailable": "#FF6B6B",  # red: almost full
+    "over_budget": "#4A5670",  # grey: more expensive than the user's price limit
+    "on_status": "#080D18",  # text on a traffic-light colour (the dark colours are light, so dark text)
+    "marker": "#F5F7FF",  # start and destination on the map: white on the dark map
 }
 
 LIGHT = {
-    "background": "#FFFFFF",
-    "surface": "#F5F6F8",
-    "accent": "#2563EB",
-    "accent_text": "#1D4ED8",
-    "text": "#111318",
-    "text_muted": "#5B6270",
-    "border": "#E3E6EB",
-    "border_hover": "#C8CDD5",
-    "shadow": "rgba(17, 19, 24, 0.08)",
+    "background": "#F6F8FC",
+    "surface": "#FFFFFF",
+    "accent": "#1A6BF0",
+    "accent_text": "#1557D0",
+    "text": "#0A1222",
+    "text_muted": "#5A6A85",
+    "border": "#E3E8F1",
+    "border_hover": "#C9D2E1",
+    "shadow": "rgba(15, 23, 42, 0.08)",
+    "nav": "rgba(246, 248, 252, 0.82)",
     # Darker greens, ambers and reds than in the dark palette, so they are readable on white.
-    "available": "#15803D",
+    "available": "#0B8457",
     "limited": "#B45309",
-    "unavailable": "#DC2626",
-    "over_budget": "#A1A7B3",
+    "unavailable": "#D92D20",
+    "over_budget": "#A3AEC2",
     "on_status": "#FFFFFF",
-    "marker": "#111318",  # start and destination: black on the light map
+    "marker": "#0A1222",  # start and destination: black on the light map
 }
 
 # The URL parameter Streamlit reads to choose its theme, and its two values.
@@ -79,18 +81,20 @@ def colors() -> dict[str, str]:
     return DARK
 
 
-def switch_url(language: str, origin_text: str, destination_text: str) -> str:
+def switch_url(language: str, origin_text: str, destination_text: str, city: str = "") -> str:
     """Address that reloads the page in the other theme, e.g. ``?embed_options=light_theme&lang=en``.
 
     Reloading the page starts a new session, which would forget everything. So the
-    language and the two addresses go along in the address and are read again at
-    the start (see ``start_value``). Empty addresses are left out.
+    language, the chosen city and the two addresses go along in the address and are
+    read again at the start (see ``start_value``). Empty values are left out.
     """
     if is_light_mode():
         params = {THEME_PARAM: DARK_OPTION}
     else:
         params = {THEME_PARAM: LIGHT_OPTION}
     params["lang"] = language
+    if city:
+        params["city"] = city
     if origin_text:
         params["from"] = origin_text
     if destination_text:
