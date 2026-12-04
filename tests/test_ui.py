@@ -176,7 +176,10 @@ def test_google_maps_url() -> None:
 # --- whole app (offline: dummy garages, no transit connection) -----------------------------
 
 
-KNOWN_PLACES = {"bahnhof oerlikon, zürich": (47.4115, 8.5441), "paradeplatz, zürich": (47.3697, 8.5391)}
+KNOWN_PLACES = {
+    "bahnhof oerlikon, zürich": (47.4115, 8.5441, "Bahnhof Oerlikon, 8050 Zürich"),
+    "paradeplatz, zürich": (47.3697, 8.5391, "Paradeplatz, 8001 Zürich"),
+}
 
 
 @pytest.fixture
@@ -251,7 +254,7 @@ def test_app_price_filter_and_unknown_address(offline_app: AppTest) -> None:
     at.slider[0].set_value(1.0).run()  # all dummy garages cost more
     assert "No suitable car park found" in _text(at.main)
     _search(at, destination_query="Atlantis")
-    assert any("“Atlantis” was not found" in e.value for e in at.error)
+    assert any("“Atlantis” not found" in c.value for c in at.caption) and not at.error
     assert not at.exception
 
 
@@ -261,7 +264,7 @@ def test_search_applies_only_after_find_parking(offline_app: AppTest) -> None:
     assert at.session_state["destination_query"] == "Paradeplatz, Zürich" and not at.error
     _search(at, destination_query="Atlantis")  # type it again and press "Find parking"
     assert at.session_state["destination_query"] == "Atlantis"
-    assert any("“Atlantis” was not found" in e.value for e in at.error)
+    assert any("“Atlantis” not found" in c.value for c in at.caption) and not at.error
 
 
 def test_app_accepts_coordinates_as_destination(offline_app: AppTest) -> None:

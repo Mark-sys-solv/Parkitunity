@@ -42,7 +42,7 @@ from src.ui.map_view import (
 from src.ui.mode_cards import render_mode_cards, verdict_text
 from src.ui.overview import render_coming_soon, render_overview, render_section_head
 from src.ui.priority import render_priority
-from src.ui.search import init_search_state, render_search
+from src.ui.search import SUBMIT_KEY, init_search_state, render_search, scroll_to_results
 from src.ui.styles import inject_styles
 from src.ui.text import plain
 
@@ -83,6 +83,10 @@ with st.container(key="page_notes"):  # notes as wide as the search bar
                    "Enter a destination above that can be found, or set it on the map – "
                    "then the recommendation appears."),
                 icon=":material/location_on:")
+
+# After "Find parking" the page scrolls down to the results, so the user sees that the search worked.
+if st.session_state.get(SUBMIT_KEY) and destination is not None:
+    scroll_to_results(RESULTS_ANCHOR)
 
 # --- Overview: the city right now --------------------------------------------------------
 render_overview(city)

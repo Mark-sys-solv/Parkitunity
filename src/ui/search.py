@@ -49,6 +49,11 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
     init_search_state(city)
     with st.container(key="search_card"):
         _render_trip_form()
+        # Address search for the last submitted texts (cached, so this is fast after the first time).
+        with st.spinner(tr("Suche Adresse …", "Looking up the address …")):
+            origin = _lookup("origin_query", city)
+            destination = _lookup("destination_query", city)
+        _render_place_status(origin, destination, city)
         with st.container(horizontal=True, vertical_alignment="center", gap="small", key="search_options"):
             st.button(tr("Jetzt losfahren", "Leave now"), key="departure_now", on_click=reset_departure_time,
                       type="tertiary", icon=":material/schedule:",
@@ -60,10 +65,6 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
     departure = datetime.combine(
         st.session_state["departure_date"], st.session_state["departure_clock"], tzinfo=backend.TZ
     )
-    # Address search for the last submitted texts; problems are shown right below the search bar.
-    with st.container(key="search_messages"):
-        origin = _find("origin_query", tr("Bitte gib einen Startpunkt ein.", "Please enter a start point."), city)
-        destination = _find("destination_query", tr("Bitte gib ein Ziel ein.", "Please enter a destination."), city)
     return {
         "origin_query": st.session_state["origin_query"],
         "destination_query": st.session_state["destination_query"],
@@ -158,29 +159,80 @@ def options_summary(max_price_chf: float, parking_hours: float, max_walk_min: in
               f"Up to CHF {max_price_chf:.2f}/h · {parking_hours:g} h parking · max. {max_walk_min} min walk")
 
 
-def _find(key: str, empty_message: str, city: str) -> Location | None:
-    """Geocode the text of input ``key``; show a clear message if that fails.
+def _lookup(key: str, city: str) -> Location | None:
+    """Geocode the text of input ``key`` (``None`` if it is empty or not found).
 
     Args:
         key: Session state key of the text field.
-        empty_message: Shown if the field is empty.
         city: Addresses in this city are preferred (e.g. "Bahnhofstrasse 1" in Basel, not in Zurich).
     """
     text = st.session_state[key].strip()
     if not text:
-        st.warning(empty_message, icon=":material/location_on:")
         return None
-    with st.spinner(tr("Suche Adresse …", "Looking up the address …")):
-        location = backend.geocode(text, city)
-    if location is None:
-        st.error(
-            tr(f"„{text}“ wurde nicht gefunden. Prüfe die Schreibweise oder ergänze den Ort, "
-               f"z.B. „Bahnhofstrasse 1, {cities.city_name(city)}“.",
-               f"“{text}” was not found. Check the spelling or add the town, "
-               f"e.g. “Bahnhofstrasse 1, {cities.city_name(city)}”."),
-            icon=":material/location_off:",
-        )
-    return location
+    return backend.geocode(text, city)
+
+
+def _render_place_status(origin: Location | None, destination: Location | None, city: str) -> None:
+    """One small line under the fields: which places were understood, and which were not.
+
+    A found place gets a green check mark and its short name ("Von: Höschgasse, 8008 Zürich"),
+    so the user sees what the app understood. An empty field or a text that was not found
+    gets a small red note in the same line instead of a big error box; the tip how to fix it
+    is in the line's "?" help.
+    """
+    # AI citation: added with Claude Code (Anthropic) on 2026-12-04.
+    parts = []
+    problem = False
+    for key, location, label in [("origin_query", origin, tr("Von", "From")),
+                                 ("destination_query", destination, tr("Nach", "To"))]:
+        text = st.session_state[key].strip()
+        if location is not None:
+            parts.append(f":green[:material/check_circle:] {label}: **{location.name}**")
+        elif not text:
+            parts.append(f":red[:material/error: {label}: {tr('bitte eingeben', 'please enter a place')}]")
+            problem = True
+        else:
+            not_found = tr(f"„{text}“ nicht gefunden", f"“{text}” not found")
+            parts.append(f":red[:material/error: {label}: {not_found}]")
+            problem = True
+    tip = None
+    if problem:
+        example = f"Bahnhofstrasse 1, {cities.city_name(city)}"
+        tip = tr(f"Prüfe die Schreibweise oder ergänze den Ort, z.B. „{example}“.",
+                 f"Check the spelling or add the town, e.g. “{example}”.")
+    with st.container(key="place_status"):
+        st.caption("  ·  ".join(parts), help=tip)
+
+
+def scroll_to_results(anchor_id: str) -> None:
+    """After "Find parking": scroll the page smoothly down to the heading with id ``anchor_id``.
+
+    Without it the results appear below the visible part of the page and the user does not
+    notice that the search worked. Only call it in the run right after the button was pressed.
+    """
+    # AI citation: added with Claude Code (Anthropic) on 2026-12-04.
+    # The heading is drawn after this script, so it waits for it (every 100 ms, at most 5 s).
+    # The counter makes every search a new element, so the browser runs the script again.
+    st.session_state["scroll_count"] = st.session_state.get("scroll_count", 0) + 1
+    st.html(
+        f"""<script>
+        // search {st.session_state["scroll_count"]}
+        (function () {{
+            let tries = 0;
+            const timer = setInterval(function () {{
+                const target = document.getElementById("{anchor_id}");
+                tries += 1;
+                if (target) {{
+                    clearInterval(timer);
+                    setTimeout(function () {{ target.scrollIntoView({{behavior: "smooth", block: "start"}}); }}, 300);
+                }} else if (tries > 50) {{
+                    clearInterval(timer);
+                }}
+            }}, 100);
+        }})();
+        </script>""",
+        unsafe_allow_javascript=True,
+    )
 
 
 def reset_departure_time() -> None:

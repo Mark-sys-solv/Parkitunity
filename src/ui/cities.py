@@ -253,4 +253,5 @@ def render_city_switch() -> str:
         on_change=use_city_trip,  # runs right after the user picked another city
         label_visibility="collapsed",
         width=190,
+        filter_mode=None,  # no typing in the field: with six cities a plain list is enough
     )

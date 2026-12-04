@@ -118,15 +118,18 @@ def uses_synthetic_db() -> bool:
 def geocode(query: str, city: str = config.DEFAULT_CITY) -> Location | None:
     """Resolve an address, place name or ``"lat, lon"`` (Nominatim, cached); ``None`` if unknown.
 
+    The returned ``Location.name`` is the short name of the place that was found.
+
     Addresses in ``city`` are preferred. For Zurich the default area of the address search is used.
     """
     viewbox = None
     if city != config.DEFAULT_CITY:
         viewbox = registry.get_source(city).nominatim_viewbox()
-    coords = geocoding.geocode(query, viewbox)
-    if coords is None:
+    place = geocoding.find_place(query, viewbox)
+    if place is None:
         return None
-    return Location(coords[0], coords[1], name=query.strip())
+    lat, lon, name = place
+    return Location(lat, lon, name=name)  # name: what was found, e.g. "Höschgasse, 8008 Zürich"
 
 
 # --- Cached backend calls --------------------------------------------------------

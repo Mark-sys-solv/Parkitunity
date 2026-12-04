@@ -66,7 +66,7 @@ BASELINE = "Baseline: same as now"
 # Per city: the model file, the folder of the report, the name and where the history comes from.
 # AI citation: the cities were added with Claude Code (Anthropic) on 2026-12-03.
 CITY_MODEL_PATHS = {"zurich": MODEL_PATH, "basel": BASEL_MODEL_PATH}
-CITY_DOCS_DIRS = {"zurich": DOCS_DIR, "basel": DOCS_DIR / "basel"}
+CITY_DOCS_DIRS = {"zurich": DOCS_DIR / "zurich", "basel": DOCS_DIR / "basel"}
 CITY_NAMES = {"zurich": "Zurich", "basel": "Basel"}
 CITY_SOURCES = {
     "zurich": "ParkenDD history, one row per garage per 15 minutes",
@@ -314,7 +314,7 @@ def _long_horizon_lines(info: dict) -> list[str]:
 
 
 def write_report(results: pd.DataFrame, importance: pd.Series, info: dict, path: Path) -> None:
-    """Write the results as a Markdown report (docs/model_report.md)."""
+    """Write the results as a Markdown report (docs/<city>/model_report.md)."""
     lines = [f"# Occupancy model {CITY_NAMES[info['city']]} - evaluation", ""]
     if info["data_source"] == "synthetic":
         lines.append("> ⚠️ **Trained on SYNTHETIC data** - for development only, not real results.")

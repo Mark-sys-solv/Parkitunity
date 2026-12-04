@@ -95,6 +95,8 @@ a, button {{ -webkit-tap-highlight-color: transparent; }}
 /* Headings: no link symbol next to them, and the sticky navigation bar must not cover them after a jump. */
 [data-testid="stHeaderActionElements"] {{ display: none; }}
 h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
+/* Streamlit's "Press Enter to submit form" hint inside the search fields: hidden (Enter still works). */
+[data-testid="InputInstructions"] {{ display: none; }}
 /* Texts (st.markdown, st.caption): Streamlit gives every paragraph 1rem of space below and takes it back
    with -1rem on the box around the text. Here the last paragraph gets no space and the box takes nothing
    back. That looks the same, but the rules below can now give a text its own margins (e.g. "margin: 0")
@@ -156,7 +158,8 @@ h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
     border-radius: 999px; background-image: {pin_icon(p['accent_text'])}; background-repeat: no-repeat;
     background-position: 0.85rem center; background-size: 1rem;
 }}
-.st-key-city input {{ padding-left: 2.2rem; font-weight: 600; }}
+/* The city is chosen from the list only (filter_mode=None): no text cursor, a hand like on a button. */
+.st-key-city input {{ padding-left: 2.2rem; font-weight: 600; caret-color: transparent; cursor: pointer; }}
 /* The links to the sections further down (Markdown links in one line). */
 .st-key-nav_links p {{ display: flex; gap: 1.75rem; margin: 0; }}
 .st-key-nav_links a {{
@@ -258,7 +261,7 @@ h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
 .st-key-search_card [data-testid="stWidgetLabel"] p {{ font-size: 0.78rem; font-weight: 600; color: {p['text_muted']}; }}
 .st-key-search_options {CAPTION} {{ margin-left: 0.5rem; }}
 /* Address problems and other notes right below the search bar, just as wide. */
-.st-key-search_messages, .st-key-page_notes {{ max-width: 1120px; width: 100%; margin: 0 auto; }}
+.st-key-page_notes {{ max-width: 1120px; width: 100%; margin: 0 auto; }}
 
 /* ---------- Section titles (key "section_" + name: a small blue word, the title, something on the right) ---------- */
 [class*="st-key-section_"] {CAPTION} p {{

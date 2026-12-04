@@ -163,7 +163,7 @@ the API in `parse()`, then add the module to `ADAPTERS` in `registry.py` and a t
 
 | City | History to learn from | Model |
 |---|---|---|
-| Zürich | ParkenDD `timespan`, every ~5 min since 2021 | `models/model.pkl`, [report](model_report.md) |
+| Zürich | ParkenDD `timespan`, every ~5 min since 2021 | `models/model.pkl`, [report](zurich/model_report.md) |
 | Basel | Open Data Basel-Stadt, dataset 100014, **hourly** since Feb 2019, CC BY 4.0 | `models/model_basel.pkl`, [report](basel/model_report.md) |
 | St. Gallen | none: the portal has only the current values (14 rows) | no model |
 | Winterthur | none: the WFS has only the live layer | no model |

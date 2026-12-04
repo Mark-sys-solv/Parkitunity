@@ -102,3 +102,20 @@ def test_routing_geocode_returns_location_or_none(nominatim) -> None:
     assert (location.lat, location.lon, location.name) == (47.4115, 8.5441, "Bahnhof Oerlikon")
     nominatim([])
     assert routing.geocode("Nirgendwo") is None
+
+
+def test_short_name_keeps_place_street_and_town() -> None:
+    result = {"name": "Kunsthaus", "address": {"road": "Heimplatz", "house_number": "1", "postcode": "8001",
+                                               "city": "Zürich"}}
+    assert geocoding.short_name(result, "kunsthaus") == "Kunsthaus, Heimplatz 1, 8001 Zürich"
+    street = {"name": "Höschgasse", "address": {"road": "Höschgasse", "postcode": "8008", "city": "Zürich"}}
+    assert geocoding.short_name(street, "höschgasse") == "Höschgasse, 8008 Zürich"  # the street only once
+    assert geocoding.short_name({"display_name": "Ort, Kreis 1, Zürich, Schweiz"}, "x") == "Ort, Kreis 1"
+    assert geocoding.short_name({}, "typed text") == "typed text"
+
+
+def test_find_place_returns_the_short_name(nominatim) -> None:
+    nominatim([{"lat": "47.3588", "lon": "8.5571", "name": "Höschgasse",
+                "address": {"road": "Höschgasse", "postcode": "8008", "city": "Zürich"}}])
+    assert geocoding.find_place("Höschgasse") == (47.3588, 8.5571, "Höschgasse, 8008 Zürich")
+    assert geocoding.find_place("47.3697, 8.5391") == (47.3697, 8.5391, "47.3697, 8.5391")

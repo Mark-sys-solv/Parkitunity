@@ -161,7 +161,7 @@ constants in [src/config.py](src/config.py) under "Recommendation: assumptions".
 
 The model answers: **how many spaces will be free in this garage in 1 hour?** (regression, target
 `free_in_1h`). The table has one row per garage per 15 minutes; features are `free`, `hour`, `weekday`,
-`garage_id` and `capacity` (optional: public holidays). Results: [docs/model_report.md](docs/model_report.md).
+`garage_id` and `capacity` (optional: public holidays). Results: [docs/zurich/model_report.md](docs/zurich/model_report.md).
 
 The model is trained on **historical data only** (see "Data sources"): download it once, then train.
 
