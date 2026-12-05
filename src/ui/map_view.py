@@ -1,15 +1,17 @@
 """Map of the chosen city with all garages, the start point and the destination (``st.pydeck_chart``).
 
+AI use: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03;
+``make_pick_grid`` written with Claude Opus 5.5 on 2026-12-02 (marked below).
+TODO(team): describe AI use for the first version of the file.
+
 The map draws coloured dots (one per row of a DataFrame):
 - pointing at a dot shows its name (tooltip); clicking a garage selects it,
 - start and destination are drawn as several dots on the same spot, biggest
   first. The smaller dots lie on top, so it looks like a ring or a target.
 - start and destination can also be set by clicking the map (see ``make_pick_grid``).
 
-pydeck is installed automatically together with Streamlit, so it is not an
-extra entry in requirements.txt.
-
-AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
+pydeck is installed together with Streamlit; requirements.txt lists it anyway,
+because this file imports it directly.
 """
 
 import math
@@ -49,24 +51,49 @@ PICK_ICONS = {"origin_query": ":material/trip_origin:", "destination_query": ":m
 
 
 def is_over_budget(price_per_hour: float, max_price_chf: float) -> bool:
-    """True if the hourly price is above the user's limit (an unknown price, NaN, is not)."""
+    """Check whether the hourly price is above the user's limit.
+
+    Args:
+        price_per_hour: Price in CHF (NaN if unknown).
+        max_price_chf: The user's limit.
+
+    Returns:
+        True if the price is higher; an unknown price (NaN) is not over budget.
+    """
     return price_per_hour > max_price_chf
 
 
 def start_marker() -> list[tuple[str, int]]:
-    """The start point as (colour, radius in pixels), from the outside in: a ring."""
+    """The start point as dots from the outside in: a ring.
+
+    Returns:
+        (colour, radius in pixels) per dot.
+    """
     palette = theme.colors()
     return [(palette["marker"], 8), (palette["background"], 5)]
 
 
 def destination_marker() -> list[tuple[str, int]]:
-    """The destination as (colour, radius in pixels), from the outside in: a target."""
+    """The destination as dots from the outside in: a target.
+
+    Returns:
+        (colour, radius in pixels) per dot.
+    """
     palette = theme.colors()
     return [(palette["marker"], 11), (palette["background"], 8), (palette["marker"], 5)]
 
 
 def marker_rows(location: Location, layers: list[tuple[str, int]], name: str) -> list[dict]:
-    """Several dots on the same spot (biggest first), e.g. a dot with a ring."""
+    """Several dots on the same spot (biggest first), e.g. a dot with a ring.
+
+    Args:
+        location: Where to draw the marker.
+        layers: (colour, radius) per dot, from ``start_marker`` or ``destination_marker``.
+        name: Tooltip text.
+
+    Returns:
+        One map row per dot (columns ``MAP_COLUMNS``).
+    """
     rows = []
     for color, size in layers:
         rows.append({"lat": location.lat, "lon": location.lon, "color": color, "size": size,
@@ -78,7 +105,15 @@ MAP_COLUMNS = ["lat", "lon", "color", "size", "name", "info", "garage_id"]
 
 
 def garage_info(free: int, price_per_hour: float) -> str:
-    """Second line of a garage's tooltip, e.g. "230 free · CHF 4.00/h"."""
+    """Second line of a garage's tooltip, e.g. "230 free · CHF 4.00/h".
+
+    Args:
+        free: Free spaces at arrival.
+        price_per_hour: Price in CHF (NaN if unknown: then no price is shown).
+
+    Returns:
+        The tooltip line in the chosen language.
+    """
     text = tr(f"{int(free)} frei", f"{int(free)} free")
     if not pd.isna(price_per_hour):
         text = text + f" · CHF {price_per_hour:.2f}/h"
@@ -86,7 +121,14 @@ def garage_info(free: int, price_per_hour: float) -> str:
 
 
 def hex_to_rgba(color: str) -> list[int]:
-    """"#rrggbb" or "#rrggbbaa" -> [r, g, b, a] (pydeck wants numbers, not hex)."""
+    """Convert a hex colour to the numbers pydeck wants.
+
+    Args:
+        color: "#rrggbb" or "#rrggbbaa".
+
+    Returns:
+        ``[red, green, blue, alpha]``, each 0 to 255 (alpha 255 if it was not given).
+    """
     digits = color.lstrip("#")
     if len(digits) == 6:
         digits = digits + "ff"  # fully opaque
@@ -110,6 +152,9 @@ def map_data(garages: pd.DataFrame, destination: Location | None, recommended_id
         max_price_chf: Garages above this hourly rate are grey.
         origin: Start point, drawn as a ring (None = unknown).
         center: (lat, lon) the map shows when there is nothing to draw (the centre of the city).
+
+    Returns:
+        DataFrame with the columns ``MAP_COLUMNS``; garages first, then start and destination.
     """
     rows = []
     for g in garages.to_dict("records"):
@@ -147,6 +192,13 @@ def metres_per_pixel(zoom: float, lat: float) -> float:
 
     The map is drawn with deck.gl: there the whole world is 512 pixels wide at
     zoom 0, and twice as wide with every zoom level.
+
+    Args:
+        zoom: Zoom level.
+        lat: Latitude (the map is stretched more towards the poles).
+
+    Returns:
+        Metres per pixel.
     """
     return EARTH_CIRCUMFERENCE_M * math.cos(math.radians(lat)) / (512 * 2**zoom)
 
@@ -157,6 +209,12 @@ def fit_zoom(data: pd.DataFrame) -> float:
     The middle of all dots is the centre of the map; the zoom is chosen so
     that start, destination and all garages are visible on a laptop (and
     nearly so on a phone, where the map is shorter).
+
+    Args:
+        data: Output of ``map_data``.
+
+    Returns:
+        The zoom, between ``MIN_ZOOM`` and ``MAX_ZOOM``, rounded to one decimal.
     """
     lat = data["lat"].mean()
     height_m = (data["lat"].max() - data["lat"].min()) * METRES_PER_DEGREE
@@ -171,7 +229,7 @@ def fit_zoom(data: pd.DataFrame) -> float:
 def make_pick_grid(bounds: tuple, step_m: int) -> pd.DataFrame:
     """Grid of points (columns lat, lon) every ``step_m`` metres inside ``bounds``.
 
-    AI citation: written with an AI coding assistant on 2026-12-02.
+    AI citation: written with Claude Opus 5.5 on 2026-12-02.
 
     Streamlit's map only reports clicks on dots, not the coordinates of an
     empty spot. So while the user chooses a point, the map is covered with
@@ -180,6 +238,9 @@ def make_pick_grid(bounds: tuple, step_m: int) -> pd.DataFrame:
     Args:
         bounds: (lat_min, lat_max, lon_min, lon_max) of the area.
         step_m: Distance between two neighbouring dots in metres.
+
+    Returns:
+        DataFrame with ``lat`` and ``lon``, rounded to 5 decimals.
     """
     lat_min, lat_max, lon_min, lon_max = bounds
     lat_step = step_m / METRES_PER_DEGREE
@@ -207,14 +268,29 @@ _PICK_GRIDS: dict[str, pd.DataFrame] = {}
 
 
 def pick_grid(city: str) -> pd.DataFrame:
-    """The grid of clickable dots that covers a city (see ``make_pick_grid``)."""
+    """The grid of clickable dots that covers a city (see ``make_pick_grid``), calculated once per city.
+
+    Args:
+        city: City key.
+
+    Returns:
+        DataFrame with ``lat`` and ``lon``.
+    """
     if city not in _PICK_GRIDS:
         _PICK_GRIDS[city] = make_pick_grid(registry.get_source(city).bounds, MAP_PICK_STEP_M)
     return _PICK_GRIDS[city]
 
 
 def coordinates_text(lat: float, lon: float) -> str:
-    """"47.37012, 8.53910": the format the search bar understands without an address search."""
+    """Coordinates in the format the search bar understands without an address search.
+
+    Args:
+        lat: Latitude.
+        lon: Longitude.
+
+    Returns:
+        e.g. "47.37012, 8.53910".
+    """
     return f"{lat:.5f}, {lon:.5f}"
 
 
@@ -245,7 +321,14 @@ def apply_map_pick(state=None) -> None:
 
 
 def pick_label(key: str) -> str:
-    """Text of a toggle option, e.g. ":material/flag: Ziel"."""
+    """Text of a toggle option, e.g. ":material/flag: Ziel".
+
+    Args:
+        key: "origin_query" or "destination_query".
+
+    Returns:
+        Icon and name in the chosen language.
+    """
     if key == "origin_query":
         name = tr("Startpunkt", "Start")
     else:
@@ -274,7 +357,12 @@ def render_pick_mode() -> str | None:
 
 
 def render_pick_hint(target: str | None, city: str = DEFAULT_CITY) -> None:
-    """While choosing a point (output of ``render_pick_mode``): tell the user to tap the map."""
+    """While choosing a point: tell the user to tap the map.
+
+    Args:
+        target: Output of ``render_pick_mode`` (None = show nothing).
+        city: City key (named in the hint).
+    """
     name = cities.city_name(city)
     if target == "origin_query":
         st.caption(tr(f"Tippe auf die Karte, um den Startpunkt zu setzen (innerhalb der Stadt {name}).",
@@ -285,13 +373,16 @@ def render_pick_hint(target: str | None, city: str = DEFAULT_CITY) -> None:
 
 
 def clicked_garage(state=None) -> str | None:
-    """Id of the garage that is clicked on the map right now (None = no garage).
+    """Id of the garage that is clicked on the map right now.
 
     The map remembers its last click in the session state, so this can be read
     before the map is drawn (e.g. to draw the blue ring around that garage).
 
     Args:
         state: Session state (``st.session_state``; a plain dict in the tests).
+
+    Returns:
+        The garage id, or None if no garage is clicked.
     """
     if state is None:
         state = st.session_state
@@ -310,12 +401,18 @@ def render_map(garages: pd.DataFrame, destination: Location | None, recommended_
     """Show the map with all garages, the start point and the destination.
 
     Args:
+        garages: Rows of ``build_candidates`` or ``rank_garages`` (with ``free_at_arrival``).
+        destination: Drawn as a target (None = no valid destination).
+        recommended_id: This garage gets a bigger dot.
+        max_price_chf: Garages above this hourly rate are grey.
+        origin: Start point, drawn as a ring (None = unknown).
         pick_target: Output of ``render_pick_mode``. If set, a click on the map
             sets this point (garages cannot be clicked meanwhile).
         selected_id: This garage gets a blue ring (the one shown in the cards and the forecast).
         city: Key of the chosen city: its area is used for clicks on the map.
 
-    Returns the id of the garage the user clicked on (None = no garage clicked).
+    Returns:
+        The id of the garage the user clicked on (None = no garage clicked).
     """
     data = map_data(garages, destination, recommended_id, max_price_chf, origin, registry.get_source(city).center)
     view = pdk.ViewState(
@@ -371,7 +468,16 @@ def render_map(garages: pd.DataFrame, destination: Location | None, recommended_
 
 
 def _dots_layer(layer_id: str, rows: pd.DataFrame, clickable: bool) -> pdk.Layer:
-    """One map layer with a coloured dot per row (colour: column "rgba", radius: column "size")."""
+    """One map layer with a coloured dot per row (colour: column "rgba", radius: column "size").
+
+    Args:
+        layer_id: Id of the layer; clicks report it (e.g. "garages").
+        rows: The dots.
+        clickable: If False, the dots show no tooltip and cannot be clicked.
+
+    Returns:
+        A pydeck ScatterplotLayer.
+    """
     return pdk.Layer(
         "ScatterplotLayer",
         id=layer_id,
@@ -388,7 +494,16 @@ def _dots_layer(layer_id: str, rows: pd.DataFrame, clickable: bool) -> pdk.Layer
 
 
 def garage_note(garage: dict, recommended_id: str | None, max_price_chf: float) -> str:
-    """"★ Empfehlung", "über Preislimit" or "" (nothing special)."""
+    """Short note for the table and the info box: "★ Empfehlung", "über Preislimit" or "".
+
+    Args:
+        garage: A row of the ranking as dict.
+        recommended_id: Id of rank 1.
+        max_price_chf: The user's price limit.
+
+    Returns:
+        The note in the chosen language, or "" if there is nothing special.
+    """
     if garage["garage_id"] == recommended_id:
         return tr("★ Empfehlung", "★ Recommended")
     if is_over_budget(garage["price_per_hour"], max_price_chf):
@@ -397,7 +512,14 @@ def garage_note(garage: dict, recommended_id: str | None, max_price_chf: float) 
 
 
 def free_label(has_forecast: bool) -> str:
-    """Name of the free spaces column: an ML forecast, or the current value (city without a model)."""
+    """Name of the free spaces column: an ML forecast, or the current value (city without a model).
+
+    Args:
+        has_forecast: False for a city without an ML model.
+
+    Returns:
+        The column title in the chosen language.
+    """
     if has_forecast:
         return tr("Frei (Prognose)", "Free (forecast)")
     return tr("Jetzt frei (ohne ML)", "Free now (no ML)")
@@ -407,7 +529,11 @@ def render_garage_info(garage: dict, recommended_id: str | None, max_price_chf: 
                        has_forecast: bool = True) -> None:
     """Name and key numbers of the garage that was clicked on the map.
 
-    ``has_forecast`` is False for a city without an ML model: the number is then the current value.
+    Args:
+        garage: A row of the ranking as dict.
+        recommended_id: Id of rank 1.
+        max_price_chf: The user's price limit.
+        has_forecast: False for a city without an ML model: the number is then the current value.
     """
     free = garage["free_at_arrival"]
     walk = garage["walk_min"]
@@ -431,7 +557,17 @@ def render_garage_info(garage: dict, recommended_id: str | None, max_price_chf: 
 
 def garage_table(garages: pd.DataFrame, recommended_id: str | None, max_price_chf: float,
                  has_forecast: bool = True) -> pd.DataFrame:
-    """The details of the garages for the table below the map, in the given order."""
+    """The details of the garages for the table below the map, in the given order.
+
+    Args:
+        garages: The garages to show (ranking first, then the ones above the price limit).
+        recommended_id: Id of rank 1.
+        max_price_chf: The user's price limit.
+        has_forecast: False for a city without an ML model.
+
+    Returns:
+        One row per garage, with column titles in the chosen language.
+    """
     rows = []
     for g in garages.to_dict("records"):
         rows.append({
@@ -448,7 +584,14 @@ def garage_table(garages: pd.DataFrame, recommended_id: str | None, max_price_ch
 
 def render_garage_table(garages: pd.DataFrame, recommended_id: str | None, max_price_chf: float,
                         has_forecast: bool = True) -> None:
-    """Show the table of all garages (``has_forecast``: see ``render_garage_info``)."""
+    """Show the table of all garages.
+
+    Args:
+        garages: The garages to show.
+        recommended_id: Id of rank 1.
+        max_price_chf: The user's price limit.
+        has_forecast: False for a city without an ML model.
+    """
     st.dataframe(garage_table(garages, recommended_id, max_price_chf, has_forecast), hide_index=True, width="stretch",
                  column_config={"CHF/h": st.column_config.NumberColumn(format="%.2f")})  # 4.00 instead of 4
 
@@ -457,6 +600,9 @@ def legend_items() -> list[str]:
     """The entries of the map legend as Markdown: a coloured icon and its label.
 
     The colours (":green[...]", ...) are the colours of the theme, the same as the dots on the map.
+
+    Returns:
+        One Markdown text per entry.
     """
     items = []
     for status in ["good", "tight", "full"]:

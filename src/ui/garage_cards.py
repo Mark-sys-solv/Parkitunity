@@ -1,9 +1,10 @@
-# AI citation: this file was written with Claude (Anthropic).
 """Component "Empfohlene Parkhäuser": the top garages as cards next to the map.
+
+AI use: written with Claude (Anthropic); HTML replaced by Streamlit elements with
+Claude Code (Anthropic) on 2026-12-03.
 
 Only shows ``st.session_state["ranking"]``; nothing is calculated again. The cards are
 made of Streamlit elements in containers with keys; styles.py gives them their look.
-AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
 """
 
 import pandas as pd
@@ -25,13 +26,24 @@ PRIORITY_TITLES = {
 
 
 def priority_title(key: str) -> str:
-    """Subtitle for a priority in the chosen language, e.g. "fastest" -> "Schnellste Option"."""
+    """Subtitle for a priority in the chosen language, e.g. "fastest" -> "Schnellste Option".
+
+    Args:
+        key: Priority key, e.g. "fastest".
+
+    Returns:
+        The subtitle.
+    """
     german, english = PRIORITY_TITLES[key]
     return tr(german, english)
 
 
 def other_title() -> str:
-    """Subtitle of a garage that is not the best in any category."""
+    """Subtitle of a garage that is not the best in any category.
+
+    Returns:
+        "Weitere Alternative" / "Another alternative".
+    """
     return tr("Weitere Alternative", "Another alternative")
 
 
@@ -41,6 +53,13 @@ def card_labels(top: pd.DataFrame, priority: str) -> list[str]:
     Rank 1 gets the title of the chosen priority. Another garage gets a title
     if it alone is the best of the shown garages in that category and the title
     is still free.
+
+    Args:
+        top: The first rows of the ranking.
+        priority: The chosen priority key.
+
+    Returns:
+        One subtitle per row.
     """
     # For every category: a number per garage, smaller = better.
     categories = {
@@ -65,7 +84,11 @@ def card_labels(top: pd.DataFrame, priority: str) -> list[str]:
 
 
 def select_garage(garage_id: str) -> None:
-    """Show this garage on the map and in the details (callback of the "Details" button)."""
+    """Show this garage on the map and in the details (callback of the "Details" button).
+
+    Args:
+        garage_id: Id of the garage.
+    """
     st.session_state["selected_garage"] = garage_id
 
 
@@ -73,6 +96,8 @@ def render_number(text: str, label: str, key: str, color: str = "") -> None:
     """A big number with a small grey label below (used in the forecast and the comparison).
 
     Args:
+        text: The number as text, e.g. "230" or "16 min".
+        label: The small text below it.
         key: Unique name; the container gets the key "number_<key>" (the CSS makes the number big).
         color: "green", "orange" or "red" (``backend.free_color``), or "" for the normal text colour.
     """
@@ -85,26 +110,52 @@ def render_number(text: str, label: str, key: str, color: str = "") -> None:
 
 
 def price_text(price_per_hour: float) -> str:
-    """"CHF 4.50", or "–" if the price is unknown (NaN)."""
+    """Price as text, e.g. "CHF 4.50".
+
+    Args:
+        price_per_hour: Price in CHF, NaN if unknown.
+
+    Returns:
+        The price, or "–" if it is unknown.
+    """
     if pd.isna(price_per_hour):
         return "–"
     return f"CHF {price_per_hour:.2f}"
 
 
 def walk_text(walk_min: int) -> str:
-    """"4 Min. zu Fuss" / "4 min walk"."""
+    """Walking time as text: "4 Min. zu Fuss" / "4 min walk".
+
+    Args:
+        walk_min: Minutes.
+
+    Returns:
+        The text in the chosen language.
+    """
     return tr(f"{walk_min} Min. zu Fuss", f"{walk_min} min walk")
 
 
 def total_text(total_min: int) -> str:
-    """"16 Min. gesamt" / "16 min in total" (drive + walk)."""
+    """Total travel time (drive + walk) as text: "16 Min. gesamt" / "16 min in total".
+
+    Args:
+        total_min: Minutes.
+
+    Returns:
+        The text in the chosen language.
+    """
     return tr(f"{total_min} Min. gesamt", f"{total_min} min in total")
 
 
 def share_free(free: int, capacity: float) -> int:
     """Free spaces as a percentage of all spaces (0 to 100): the length of the bar on a card.
 
-    0 if the capacity is unknown (NaN) or 0.
+    Args:
+        free: Free spaces.
+        capacity: All spaces (NaN if unknown).
+
+    Returns:
+        The percentage; 0 if the capacity is unknown (NaN) or 0.
     """
     if pd.isna(capacity) or capacity <= 0:
         return 0
@@ -115,6 +166,14 @@ def free_markdown(free: int, capacity: float, has_forecast: bool = True) -> str:
     """Free spaces (big and coloured) of all spaces as Markdown, e.g. ":green[**230**] / 600 free on arrival".
 
     Without an ML forecast for the city, the number is the current value: "free now".
+
+    Args:
+        free: Free spaces (forecast at arrival, or the current value).
+        capacity: All spaces (NaN if unknown).
+        has_forecast: False for a city without an ML model.
+
+    Returns:
+        One line of Markdown.
     """
     when = tr("frei bei Ankunft", "free on arrival")
     if not has_forecast:
@@ -130,6 +189,12 @@ def render_availability(rank: int, free: int, capacity: float, has_forecast: boo
 
     E.g. "230 / 600 free on arrival   ● Plenty of space", with a bar filled to 38 %.
     The colour is part of the key ("card_free_1_green"), so the CSS colours the bar.
+
+    Args:
+        rank: Rank of the garage (part of the container key).
+        free: Free spaces.
+        capacity: All spaces (NaN if unknown).
+        has_forecast: False for a city without an ML model.
     """
     color = backend.free_color(free)
     with st.container(key=f"card_free_{rank}_{color}"):
@@ -140,7 +205,14 @@ def render_availability(rank: int, free: int, capacity: float, has_forecast: boo
 
 
 def no_forecast_note(city: str) -> str:
-    """Note above the cards of a city without an ML model (the numbers are the current values)."""
+    """Note above the cards of a city without an ML model (the numbers are the current values).
+
+    Args:
+        city: City key.
+
+    Returns:
+        The note as Markdown with an info icon.
+    """
     name = cities.city_name(city)
     return ":material/info: " + tr(
         f"Keine ML-Prognose für {name}: Die Zahlen zeigen die aktuelle Belegung, nicht die bei deiner Ankunft.",
@@ -148,7 +220,11 @@ def no_forecast_note(city: str) -> str:
 
 
 def render_list_header(count: int) -> None:
-    """Title of the list and how many car parks were compared."""
+    """Title of the list and how many car parks were compared.
+
+    Args:
+        count: Number of ranked car parks.
+    """
     with st.container(key="list_head", horizontal=True, horizontal_alignment="distribute",
                       vertical_alignment="center"):
         st.subheader(plain(tr("Empfohlene Parkhäuser", "Recommended car parks")), anchor=False)
@@ -206,10 +282,11 @@ def render_garage_card(row: dict, label: str, selected: bool, has_forecast: bool
 
 
 def render_garage_cards(selected_id: str | None = None, city: str = cities.DEFAULT_CITY) -> None:
-    """Show the best garages of ``st.session_state["ranking"]``.
+    """Show the best garages of ``st.session_state["ranking"]`` (``CARDS_SHOWN`` cards).
 
     Args:
         selected_id: Garage shown on the map and in the details (its card gets a blue outline).
+        city: City key (to say if the numbers are forecasts or current values).
     """
     ranking = st.session_state.get("ranking")
     if ranking is None or ranking.empty:

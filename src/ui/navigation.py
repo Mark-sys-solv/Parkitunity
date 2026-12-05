@@ -1,5 +1,7 @@
 """Google Maps route links.
 
+AI use: TODO(team): describe AI use.
+
 Uses the documented "Maps URLs" format, which needs no API key:
 https://developers.google.com/maps/documentation/urls/get-started#directions-action
 """
@@ -19,6 +21,9 @@ def google_maps_url(destination: Location, travelmode: str, origin: Location | N
         travelmode: "driving", "transit", "walking" or "bicycling".
         origin: Start of the route. Without it, Google Maps starts at the
             user's current position.
+
+    Returns:
+        The link.
     """
     params = {"api": "1"}
     if origin is not None:

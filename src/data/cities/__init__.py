@@ -1,6 +1,6 @@
 """Live parking data of Swiss cities: one adapter per city, one standard table for all.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 - ``base.py``: the standard columns and the description of a source (``CitySource``).
 - ``normalizer.py``: cleans the data of every city in the same way.

@@ -1,5 +1,7 @@
-# AI citation: this file was written with Claude (Anthropic).
-"""Component "Was ist dir wichtig?": the driver chooses the priority of the ranking."""
+"""Component "Was ist dir wichtig?": the driver chooses the priority of the ranking.
+
+AI use: written with Claude (Anthropic).
+"""
 
 import streamlit as st
 
@@ -17,13 +19,24 @@ PRIORITY_LABELS = {
 
 
 def priority_label(key: str) -> str:
-    """Text shown for a priority key, e.g. "fastest" -> "Schnellste"."""
+    """Text shown for a priority key, e.g. "fastest" -> "Schnellste".
+
+    Args:
+        key: Priority key.
+
+    Returns:
+        The label in the chosen language.
+    """
     german, english = PRIORITY_LABELS[key]
     return tr(german, english)
 
 
 def render_priority() -> str:
-    """Show the four options as one segmented control; the chosen key is in ``st.session_state["priority"]``."""
+    """Show the four options as one segmented control.
+
+    Returns:
+        The chosen priority key (also in ``st.session_state["priority"]``).
+    """
     if "priority" not in st.session_state:
         st.session_state["priority"] = config.DEFAULT_PRIORITY
     return st.segmented_control(

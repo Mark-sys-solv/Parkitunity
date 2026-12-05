@@ -1,6 +1,6 @@
 """Overview below the hero: the most important figures of the city right now.
 
-AI citation: written with an AI coding assistant on 2026-12-03; HTML replaced by
+AI use: written with Claude Opus 5.5 on 2026-12-03; HTML replaced by
 Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
 
 Four cards (free spaces, car parks, cheapest option, occupancy) built from the
@@ -23,7 +23,14 @@ ICON_OCCUPANCY = ":material/donut_large:"
 
 
 def thousands(number: int) -> str:
-    """Swiss way of writing big numbers: 5210 -> "5’210" (with a typographic apostrophe)."""
+    """Swiss way of writing big numbers: 5210 -> "5’210" (with a typographic apostrophe).
+
+    Args:
+        number: A whole number.
+
+    Returns:
+        The number as text.
+    """
     return f"{number:,}".replace(",", "’")
 
 
@@ -33,6 +40,8 @@ def render_section_head(name: str, eyebrow: str, title: str, anchor_id: str | No
 
     Args:
         name: Short name for the container key "section_<name>" (the CSS styles it).
+        eyebrow: The small word above the title, e.g. "Overview".
+        title: The title.
         anchor_id: Id of the title, the target of a navigation link (e.g. "results"); None = no id.
         live: The summary of the overview; if given, the live note is shown on the right.
     """
@@ -49,7 +58,14 @@ def render_section_head(name: str, eyebrow: str, title: str, anchor_id: str | No
 
 
 def live_text(summary: dict) -> str:
-    """"Live · updated 14:32", or a note about example values when the live data is down."""
+    """Text of the live note: "Live · updated 14:32", or a note about example values.
+
+    Args:
+        summary: Output of ``backend.summarize_garages``.
+
+    Returns:
+        The text in the chosen language.
+    """
     if summary["example_data"]:
         return tr("Beispielwerte – Live-Daten nicht erreichbar", "Example values – live data unavailable")
     if summary["updated_at"] is None:
@@ -59,7 +75,11 @@ def live_text(summary: dict) -> str:
 
 
 def render_live_badge(summary: dict) -> None:
-    """The live note as a pill (with a pulsing green dot, or orange for example values)."""
+    """The live note as a pill (with a pulsing green dot, or orange for example values).
+
+    Args:
+        summary: Output of ``backend.summarize_garages``.
+    """
     key = "live_badge"
     if summary["example_data"]:
         key = "live_badge_off"
@@ -73,6 +93,11 @@ def stat_card(name: str, icon: str, label: str, value: str, note: str, unit: str
 
     Args:
         name: Short name for the key "stat_<name>" (e.g. "free": the CSS colours that value green).
+        icon: A Material icon, e.g. ":material/sell:".
+        label: Small text next to the icon.
+        value: The big value as text.
+        note: Small text below.
+        unit: Small text after the value, e.g. "%" ("" = none).
         meter: Length of the bar in percent (0 to 100); None = no bar.
     """
     value_text = plain(value)
@@ -87,7 +112,11 @@ def stat_card(name: str, icon: str, label: str, value: str, note: str, unit: str
 
 
 def render_stats(summary: dict) -> None:
-    """The four cards side by side (2 x 2 on narrower screens, see styles.py)."""
+    """The four cards side by side (2 x 2 on narrower screens, see styles.py).
+
+    Args:
+        summary: Output of ``backend.summarize_garages``.
+    """
     with st.container(key="stats", horizontal=True):
         stat_card("free", ICON_FREE, tr("Freie Plätze", "Free spaces"), thousands(summary["free"]),
                   tr(f"von {thousands(summary['capacity'])} Plätzen insgesamt",
@@ -109,12 +138,23 @@ def render_stats(summary: dict) -> None:
 
 
 def overview_title(city: str) -> str:
-    """Title of the overview, e.g. "Zurich right now"."""
+    """Title of the overview, e.g. "Zurich right now".
+
+    Args:
+        city: City key.
+
+    Returns:
+        The title in the chosen language.
+    """
     return tr(f"{cities.city_name(city)} im Moment", f"{cities.city_name(city)} right now")
 
 
 def render_overview(city: str) -> None:
-    """Show the overview of the city (live data, cached for a minute)."""
+    """Show the overview of the city (live data, cached for a minute).
+
+    Args:
+        city: City key.
+    """
     summary = backend.summarize_garages(backend.live_garages(city))
     with st.container(key="overview"):
         render_section_head("overview", tr("Überblick", "Overview"), overview_title(city), live=summary)
@@ -122,7 +162,11 @@ def render_overview(city: str) -> None:
 
 
 def render_coming_soon(city: str) -> None:
-    """Panel for a city without live data, with a button back to Zurich."""
+    """Panel for a city without live data, with a button back to Zurich.
+
+    Args:
+        city: City key (e.g. "bern").
+    """
     name = cities.city_name(city)
     zurich = cities.city_name(cities.DEFAULT_CITY)
     live = cities.live_city_names()

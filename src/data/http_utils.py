@@ -1,8 +1,13 @@
-"""Shared HTTP helpers: GET and POST requests that return JSON, and a small cache.
+"""Shared HTTP helpers: GET and POST requests that return JSON or text, and a small cache.
 
-All external API calls go through these functions, so timeouts, retries and
-error messages are handled in one place. They never crash on network or API
-errors: the caller gets ``None`` and decides what to do instead.
+AI use: ``get_text`` was written with Claude Code (Anthropic) on 2026-12-03,
+``post_json`` and ``TimedCache`` with Claude Opus 5.5 on 2026-12-02
+(marked below). TODO(team): describe AI use for the rest of the file.
+
+All external API calls go through these functions (except the address search in
+``geocoding.py``, which has its own rate limit), so timeouts, retries and error
+messages are handled in one place. They never crash on network or API errors:
+the caller gets ``None`` and decides what to do instead.
 """
 
 import logging
@@ -39,6 +44,9 @@ def get_json(url: str, params: dict | None = None, timeout: float = REQUEST_TIME
         timeout: Seconds to wait for an answer, per attempt.
         retries: How many more attempts after the first one.
         backoff_s: Waiting time before the next attempt (grows with every attempt).
+
+    Returns:
+        The decoded JSON (usually a dict), or ``None`` if every attempt failed.
     """
     return _get(url, params, timeout, retries, backoff_s, as_json=True)
 
@@ -50,12 +58,26 @@ def get_text(url: str, params: dict | None = None, timeout: float = REQUEST_TIME
     AI citation: written with Claude Code (Anthropic) on 2026-12-03, for XML
     services such as the WFS of Winterthur. Same arguments and retries as
     ``get_json``; an empty answer counts as a failure.
+
+    Args:
+        url: Address of the service.
+        params: Query parameters.
+        timeout: Seconds to wait for an answer, per attempt.
+        retries: How many more attempts after the first one.
+        backoff_s: Waiting time before the next attempt (grows with every attempt).
+
+    Returns:
+        The answer as text, or ``None`` if every attempt failed.
     """
     return _get(url, params, timeout, retries, backoff_s, as_json=False)
 
 
 def _get(url: str, params: dict | None, timeout: float, retries: int, backoff_s: float, as_json: bool):
-    """The common part of ``get_json`` and ``get_text`` (see there)."""
+    """The common part of ``get_json`` and ``get_text`` (see there for the arguments).
+
+    Returns:
+        The JSON (``as_json=True``) or the text of the answer, or ``None`` on failure.
+    """
     attempts = retries + 1
     for attempt in range(1, attempts + 1):
         try:
@@ -82,7 +104,7 @@ def _get(url: str, params: dict | None, timeout: float, retries: int, backoff_s:
             # ValueError means the answer was not valid JSON (or was empty).
             logger.warning("GET %s failed (attempt %d/%d): %s", url, attempt, attempts, error)
         if attempt < attempts:
-            _sleep(backoff_s * attempt)
+            _sleep(backoff_s * attempt)  # wait a little longer after every failed attempt (1 s, 2 s, ...)
     logger.error("Giving up on GET %s", url)
     return None
 
@@ -90,10 +112,19 @@ def _get(url: str, params: dict | None, timeout: float, retries: int, backoff_s:
 def post_json(url: str, body: dict, headers: dict | None = None, timeout: float = REQUEST_TIMEOUT_S):
     """POST ``body`` as JSON to ``url`` and return the decoded answer, or ``None`` on failure.
 
-    AI citation: written with an AI coding assistant on 2026-12-02.
+    AI citation: written with Claude Opus 5.5 on 2026-12-02.
 
     Only one attempt: it is used for the routing API, whose free plan allows few
     requests per minute, and without an answer the app simply estimates.
+
+    Args:
+        url: Address of the API.
+        body: The request body; sent as JSON.
+        headers: Extra headers, e.g. the API key; our User-Agent is always added.
+        timeout: Seconds to wait for an answer.
+
+    Returns:
+        The decoded JSON answer, or ``None`` if the request failed.
     """
     all_headers = {"User-Agent": USER_AGENT}
     if headers is not None:
@@ -115,7 +146,7 @@ def post_json(url: str, body: dict, headers: dict | None = None, timeout: float 
 class TimedCache:
     """Remembers results for a limited time, e.g. the answers of an API.
 
-    AI citation: written with an AI coding assistant on 2026-12-02 (replaces an
+    AI citation: written with Claude Opus 5.5 on 2026-12-02 (replaces an
     older, more complicated cache decorator).
 
     Usage::
@@ -126,17 +157,33 @@ class TimedCache:
             result = ask_the_api()
             CACHE.put(key, result)
 
-    Empty results (``None``, ``[]``) should not be stored, so that a failed
-    API call is tried again next time.
+    Empty results (``None``, ``[]``) are usually not stored, so that a failed
+    API call is tried again next time. ``registry.load_city`` stores an empty
+    table on purpose: a failing city API is then asked at most once per cache period.
+
+    Attributes:
+        seconds: How long an entry stays valid.
+        saved: Key -> (time when it was saved, value).
     """
 
     def __init__(self, seconds: float) -> None:
-        """Create an empty cache whose entries are valid for ``seconds``."""
+        """Create an empty cache.
+
+        Args:
+            seconds: How long an entry stays valid.
+        """
         self.seconds = seconds
         self.saved = {}  # key -> (time when it was saved, value)
 
     def get(self, key):
-        """The saved value for ``key``, or ``None`` if there is none or it is too old."""
+        """Look up a saved value.
+
+        Args:
+            key: Any hashable value, e.g. a tuple of the request parameters.
+
+        Returns:
+            The saved value, or ``None`` if there is none or it is too old.
+        """
         if key not in self.saved:
             return None
         saved_at, value = self.saved[key]
@@ -146,7 +193,12 @@ class TimedCache:
         return value
 
     def put(self, key, value) -> None:
-        """Save ``value`` under ``key``, together with the current time."""
+        """Save ``value`` under ``key``, together with the current time.
+
+        Args:
+            key: Any hashable value.
+            value: The result to remember.
+        """
         self.saved[key] = (_now(), value)
 
     def clear(self) -> None:

@@ -1,17 +1,20 @@
 """Colours of the app: a dark palette and a light palette ("white mode").
 
-AI citation: the light mode was written with an AI coding assistant on 2026-12-03.
+AI use: the light mode was written with Claude Opus 5.5 on 2026-12-03.
+TODO(team): describe AI use for the rest of the file.
 
 Streamlit draws its own widgets (buttons, inputs, tabs, ...) with the colours in
 ``.streamlit/config.toml`` ([theme.dark] and [theme.light]). Our own parts (CSS,
 map, charts) take their colours from the two dictionaries below. If you change a
-colour, change it in both files.
+colour, change it in both files (a test checks that they match).
 
 Which palette is shown:
 - Without a choice, Streamlit follows the setting of the device (light or dark).
 - The sun / moon button in the navigation bar reloads the page with
   ``?embed_options=light_theme`` (or ``dark_theme``) in the address. Streamlit
-  reads this URL parameter itself and shows its light (or dark) theme.
+  reads this URL parameter itself and shows its light (or dark) theme. This is a
+  workaround: Streamlit has no Python command to change the theme while the page
+  is open.
 """
 
 from urllib.parse import urlencode
@@ -65,17 +68,24 @@ DARK_OPTION = "dark_theme"
 
 
 def is_light_mode() -> bool:
-    """True if the page is shown in the light theme right now.
+    """Check whether the page is shown in the light theme right now.
 
     The browser tells Streamlit which theme it shows (``st.context.theme.type``).
     Python cannot read ``embed_options`` itself: Streamlit keeps that parameter for the browser.
     In the tests there is no browser, so the type is None and the dark palette is used.
+
+    Returns:
+        True for the light theme, False for the dark theme (and in the tests).
     """
     return st.context.theme.type == "light"
 
 
 def colors() -> dict[str, str]:
-    """The palette of the theme that is shown right now."""
+    """The palette of the theme that is shown right now.
+
+    Returns:
+        ``LIGHT`` or ``DARK``.
+    """
     if is_light_mode():
         return LIGHT
     return DARK
@@ -87,6 +97,15 @@ def switch_url(language: str, origin_text: str, destination_text: str, city: str
     Reloading the page starts a new session, which would forget everything. So the
     language, the chosen city and the two addresses go along in the address and are
     read again at the start (see ``start_value``). Empty values are left out.
+
+    Args:
+        language: "de" or "en".
+        origin_text: Text of the start field.
+        destination_text: Text of the destination field.
+        city: City key ("" = leave it out).
+
+    Returns:
+        The query string, starting with "?".
     """
     if is_light_mode():
         params = {THEME_PARAM: DARK_OPTION}
@@ -107,6 +126,13 @@ def start_value(name: str, default: str) -> str:
 
     The parameter is removed from the address after reading, so a later reload
     of the page does not bring back old values. ``embed_options`` stays.
+
+    Args:
+        name: Name of the parameter, e.g. "lang".
+        default: Used if the parameter is not in the address.
+
+    Returns:
+        The value from the address, or ``default``.
     """
     value = st.query_params.get(name)
     if value is None:

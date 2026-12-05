@@ -1,6 +1,6 @@
 """City switch: the cities in the navigation bar and the photo of each city in the hero.
 
-AI citation: written with an AI coding assistant on 2026-12-03.
+AI use: written with Claude Opus 5.5 on 2026-12-03.
 
 Which cities have live parking data comes from the data layer
 (``src/data/cities/registry.py``): Zurich, Basel, Geneva, St. Gallen and
@@ -95,7 +95,14 @@ CITIES = {
 
 
 def city_name(city: str) -> str:
-    """Name of a city in the chosen language, e.g. "geneva" -> "Genf" / "Geneva"."""
+    """Name of a city in the chosen language, e.g. "geneva" -> "Genf" / "Geneva".
+
+    Args:
+        city: City key.
+
+    Returns:
+        The name in German or English.
+    """
     german, english = CITIES[city]["name"]
     return tr(german, english)
 
@@ -106,27 +113,53 @@ def city_option(city: str) -> str:
     This text must be the same in German and English: Streamlit remembers the chosen
     option by its text, so a text that changes with the language would no longer be
     found after a language switch (that was a KeyError: 'Zurich').
+
+    Args:
+        city: City key.
+
+    Returns:
+        The name the city uses itself.
     """
     return CITIES[city]["local_name"]
 
 
 def has_live_data(city: str) -> bool:
-    """True if Parkitunity has live parking data for this city (see the data layer)."""
+    """Check whether Parkitunity has live parking data for this city (see the data layer).
+
+    Args:
+        city: City key.
+
+    Returns:
+        True for every city except Bern.
+    """
     return registry.get_source(city).status == LIVE
 
 
 def has_forecast(city: str) -> bool:
-    """True if a trained ML model forecasts the garages of this city (Zurich and Basel).
+    """Check whether a trained ML model forecasts the garages of this city (Zurich and Basel).
 
     Checks the model file itself: without it (e.g. not trained yet on this
     computer) the "forecast" is simply the current number of free spaces, and
     the page must not call it an ML forecast.
+
+    Args:
+        city: City key.
+
+    Returns:
+        True if the city's model file exists and loads.
     """
     return predict.has_model(city)
 
 
 def join_names(keys: list[str]) -> str:
-    """City names as text, e.g. ["zurich", "basel", "geneva"] -> "Zurich, Basel and Geneva"."""
+    """City names as text, e.g. ["zurich", "basel", "geneva"] -> "Zurich, Basel and Geneva".
+
+    Args:
+        keys: City keys.
+
+    Returns:
+        The names in the chosen language, joined with commas and "and"; "" for no cities.
+    """
     names = []
     for city in keys:
         names.append(city_name(city))
@@ -138,7 +171,11 @@ def join_names(keys: list[str]) -> str:
 
 
 def live_city_names() -> str:
-    """The cities with live data as text, e.g. "Zurich, Basel, Geneva, St. Gallen and Winterthur"."""
+    """The cities with live data as text, e.g. "Zurich, Basel, Geneva, St. Gallen and Winterthur".
+
+    Returns:
+        The names in the chosen language.
+    """
     keys = []
     for city in CITIES:
         if has_live_data(city):
@@ -147,7 +184,11 @@ def live_city_names() -> str:
 
 
 def forecast_cities() -> list[str]:
-    """Keys of the cities with live data AND an ML model, e.g. ["zurich", "basel"]."""
+    """Keys of the cities with live data AND an ML model, e.g. ["zurich", "basel"].
+
+    Returns:
+        The city keys, in the order of ``CITIES``.
+    """
     keys = []
     for city in CITIES:
         if has_live_data(city) and has_forecast(city):
@@ -156,7 +197,11 @@ def forecast_cities() -> list[str]:
 
 
 def cities_without_forecast() -> list[str]:
-    """Keys of the cities with live data but no ML model, e.g. ["geneva", "st-gallen", "winterthur"]."""
+    """Keys of the cities with live data but no ML model, e.g. ["geneva", "st-gallen", "winterthur"].
+
+    Returns:
+        The city keys, in the order of ``CITIES``.
+    """
     keys = []
     for city in CITIES:
         if has_live_data(city) and not has_forecast(city):
@@ -165,7 +210,14 @@ def cities_without_forecast() -> list[str]:
 
 
 def default_trip(city: str) -> tuple[str, str]:
-    """Example trip (start, destination) of a city, e.g. for Zurich ("Bahnhof Oerlikon, Zürich", "Paradeplatz, Zürich")."""
+    """Example trip of a city, filled into the search when the city is chosen.
+
+    Args:
+        city: City key.
+
+    Returns:
+        ``(start, destination)``, e.g. for Zurich ("Bahnhof Oerlikon, Zürich", "Paradeplatz, Zürich").
+    """
     return CITIES[city]["trip"]
 
 
@@ -176,6 +228,12 @@ def city_key(value) -> str:
     switch showed "Zürich" in both languages still sends the old text "Zurich", and
     Streamlit stores a text it does not know as it is: CITIES["Zurich"] was a KeyError.
     A value that is no city at all gives the default city.
+
+    Args:
+        value: The value stored for the city switch (a key or a name).
+
+    Returns:
+        A key of ``CITIES``.
     """
     if value in CITIES:
         return value
@@ -188,12 +246,24 @@ def city_key(value) -> str:
 
 
 def current_city() -> str:
-    """Key of the chosen city (Zurich until the switch is drawn the first time)."""
+    """Key of the chosen city (Zurich until the switch is drawn the first time).
+
+    Returns:
+        A key of ``CITIES``.
+    """
     return city_key(st.session_state.get(CITY_KEY, DEFAULT_CITY))
 
 
 def photo_url(city: str) -> str | None:
-    """Address of the city's photo, or None if the file is missing (the hero then shows a plain background)."""
+    """Address of the city's photo for the browser.
+
+    Args:
+        city: City key.
+
+    Returns:
+        e.g. "app/static/cities/zurich.jpg", or None if the file is missing (the
+        hero then shows a plain background).
+    """
     file_name = city + ".jpg"
     if not (PHOTO_DIR / file_name).exists():
         return None
@@ -201,13 +271,27 @@ def photo_url(city: str) -> str | None:
 
 
 def photo_description(city: str) -> str:
-    """What the photo shows, in the chosen language."""
+    """What the photo shows, in the chosen language (read out by screen readers).
+
+    Args:
+        city: City key.
+
+    Returns:
+        A short description of the photo.
+    """
     german, english = CITIES[city]["photo"]
     return tr(german, english)
 
 
 def photo_credit(city: str) -> str:
-    """Short credit of the photo, e.g. "Foto: Jakub Hałun · CC BY 4.0"."""
+    """Short credit of the photo, e.g. "Foto: Jakub Hałun · CC BY 4.0".
+
+    Args:
+        city: City key.
+
+    Returns:
+        Author and licence, as the Creative Commons licences ask for.
+    """
     details = CITIES[city]
     return tr("Foto", "Photo") + ": " + details["author"] + " · " + details["licence"]
 
@@ -237,13 +321,21 @@ def use_city_trip() -> None:
 
 
 def choose_city(city: str) -> None:
-    """Switch to another city (callback of a button, e.g. "Show Zurich")."""
+    """Switch to another city (callback of a button, e.g. "Show Zurich").
+
+    Args:
+        city: City key to switch to.
+    """
     st.session_state[CITY_KEY] = city
     use_city_trip()
 
 
 def render_city_switch() -> str:
-    """The city dropdown in the navigation bar; returns the chosen city key."""
+    """Show the city dropdown in the navigation bar.
+
+    Returns:
+        The chosen city key.
+    """
     init_city()
     return st.selectbox(
         tr("Stadt", "City"),

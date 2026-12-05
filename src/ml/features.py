@@ -1,6 +1,8 @@
-# AI citation: this file was written with Claude (Anthropic), following the group's document
-# "Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11).
 """Build the table the model learns from: one row per garage per 15 minutes.
+
+AI use: written with Claude (Anthropic), following the group's document
+"Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11); later
+changes are marked "AI citation" below.
 
 Columns: ``time`` (Zurich time), ``garage``, ``capacity``, ``free``. On top come
 
@@ -35,7 +37,14 @@ FEATURE_LABELS = {
 
 
 def target_column(horizon_min: int) -> str:
-    """Name of the target column for a horizon: ``free_in_1h`` for 60, else e.g. ``free_in_180min``."""
+    """Name of the target column for a forecast horizon.
+
+    Args:
+        horizon_min: Minutes ahead, e.g. 60 or 180.
+
+    Returns:
+        ``free_in_1h`` for 60 minutes, otherwise e.g. ``free_in_180min``.
+    """
     if horizon_min == FORECAST_HORIZON_MIN:
         return TARGET
     return f"free_in_{horizon_min}min"
@@ -95,9 +104,17 @@ def build_table(history: pd.DataFrame, extra_horizons_min: list[int] | None = No
 def add_features(table: pd.DataFrame, garages: list[str], city: str = "zurich") -> pd.DataFrame:
     """Add the feature columns to a table with ``time``, ``garage``, ``capacity`` and ``free``.
 
+    The new columns are ``hour``, ``weekday`` (0 = Monday), ``garage_id`` (a
+    number) and ``is_holiday`` (0 or 1). ``free`` and ``capacity`` are features
+    as they are.
+
     Args:
+        table: Output of ``build_table`` (or one row in the same format).
         garages: All garage names; the position in this list is the ``garage_id`` number.
         city: Key of the city (for its public holidays), e.g. "zurich" or "basel".
+
+    Returns:
+        A copy of the table with the feature columns added.
     """
     table = table.copy()
     table["hour"] = table["time"].dt.hour
@@ -119,6 +136,12 @@ def easter_sunday(year: int) -> date:
 
     Uses the well-known "anonymous Gregorian algorithm" (Meeus/Jones/Butcher):
     only integer arithmetic, valid for all years after 1583.
+
+    Args:
+        year: e.g. 2026.
+
+    Returns:
+        The date of Easter Sunday in that year.
     """
     a = year % 19
     b = year // 100
@@ -145,6 +168,9 @@ def zurich_holidays(years) -> set[date]:
 
     Args:
         years: A list (or other collection) of years, e.g. ``[2025, 2026]``.
+
+    Returns:
+        The holidays as a set of dates.
     """
     days = set()
     for year in years:
@@ -165,6 +191,12 @@ def basel_holidays(years) -> set[date]:
 
     The same days as ``zurich_holidays`` without Berchtoldstag: 2 January is a
     normal working day in Basel.
+
+    Args:
+        years: A list (or other collection) of years.
+
+    Returns:
+        The holidays as a set of dates.
     """
     days = zurich_holidays(years)
     for year in years:
@@ -173,7 +205,15 @@ def basel_holidays(years) -> set[date]:
 
 
 def city_holidays(city: str, years) -> set[date]:
-    """Public holidays of a city: Basel's own calendar, Zurich's for every other city."""
+    """Public holidays of a city: Basel's own calendar, Zurich's for every other city.
+
+    Args:
+        city: City key, e.g. "basel".
+        years: A list (or other collection) of years.
+
+    Returns:
+        The holidays as a set of dates.
+    """
     if city == "basel":
         return basel_holidays(years)
     return zurich_holidays(years)

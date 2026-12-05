@@ -1,6 +1,8 @@
 """Footer at the bottom of the page: logo, what Parkitunity does, and the data sources.
 
-AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
+AI use: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03;
+``ml_text`` written with Claude Code on 2026-12-03 (marked below). TODO(team): describe
+AI use for the first version of the file.
 """
 
 import streamlit as st
@@ -12,7 +14,14 @@ from src.ui.text import plain
 
 
 def footer_notes(city: str) -> list[str]:
-    """The data sources of the chosen city (and which values are synthetic)."""
+    """The data sources of the chosen city (and which values are synthetic).
+
+    Args:
+        city: City key.
+
+    Returns:
+        One short text per source, in the chosen language.
+    """
     notes = []
     if cities.has_live_data(city):  # a city without live data shows no occupancy, so it needs no source
         notes.append(tr("Belegung: ", "Occupancy: ") + backend.occupancy_source(city))
@@ -34,6 +43,9 @@ def ml_text() -> str:
     """Which cities have an ML forecast and which show only the current occupancy.
 
     AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+
+    Returns:
+        One or two sentences in the chosen language.
     """
     with_model = cities.join_names(cities.forecast_cities())
     without_keys = cities.cities_without_forecast()
@@ -55,16 +67,23 @@ def ml_text() -> str:
 
 
 def footer_text() -> str:
-    """The short description of Parkitunity in the footer."""
+    """The short description of Parkitunity in the footer.
+
+    Returns:
+        What the app does, in the chosen language, followed by ``ml_text``.
+    """
     live = cities.live_city_names()
     return tr(f"Parkitunity vergleicht die Parkhäuser von {live} mit dem Weg zu deinem Ziel. ",
               f"Parkitunity compares the car parks of {live} with the way to your destination. ") + ml_text()
 
 
 def render_footer(city: str = cities.DEFAULT_CITY) -> None:
-    """Logo, a short description and the data sources.
+    """Show the logo, a short description and the data sources.
 
     The hidden heading "About Parkitunity" is the target of the "About" link in the navigation bar.
+
+    Args:
+        city: City key (for the occupancy source and the prices).
     """
     with st.container(key="footer"):
         st.header(plain(tr("Über Parkitunity", "About Parkitunity")), anchor=ABOUT_ANCHOR)

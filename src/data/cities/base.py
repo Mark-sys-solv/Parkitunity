@@ -1,6 +1,6 @@
 """What every city adapter shares: the standard table and the description of a source.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Every adapter (``zurich.py``, ``basel.py``, ...) downloads the data of one city
 and turns it into the same table with the columns ``COLUMNS`` below (see
@@ -40,7 +40,8 @@ PERMISSION_REQUIRED = "permission_required"  # data exists, but only with the op
 class CitySource:
     """Everything the app needs to know about the parking data of one city.
 
-    The areas are used by the app for the map and the address search.
+    The areas are used by the app for the map and the address search. Each
+    field is explained in the comment next to it.
     """
 
     key: str  # e.g. "st-gallen" (the same keys as the city selector of the app)
@@ -56,11 +57,19 @@ class CitySource:
     note: str = ""  # anything special, e.g. why a city has no live data
 
     def nominatim_viewbox(self) -> str:
-        """The city area in the format of Nominatim: "lon_left,lat_top,lon_right,lat_bottom"."""
+        """The city area in the format of the Nominatim address search.
+
+        Returns:
+            The text "lon_left,lat_top,lon_right,lat_bottom", e.g. "7.55,47.6,7.66,47.52".
+        """
         lat_min, lat_max, lon_min, lon_max = self.bounds
         return f"{lon_min},{lat_max},{lon_max},{lat_min}"
 
 
 def empty_table() -> pd.DataFrame:
-    """A standard table without rows (e.g. when an API is down)."""
+    """A standard table without rows (e.g. when an API is down).
+
+    Returns:
+        An empty DataFrame with the columns ``COLUMNS``.
+    """
     return pd.DataFrame(columns=COLUMNS)

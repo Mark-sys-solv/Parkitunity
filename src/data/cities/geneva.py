@@ -1,6 +1,6 @@
 """Geneva: live occupancy from the ArcGIS FeatureServer of the canton (SITG).
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Checked on 2026-12-03:
 - The FeatureServer ``Hosted/Parkings_LAST`` answers public queries without a
@@ -50,7 +50,12 @@ PARAMS = {
 
 
 def fetch() -> pd.DataFrame:
-    """Current occupancy of the Geneva garages as a standard table (empty if the API is down)."""
+    """Current occupancy of the Geneva garages.
+
+    Returns:
+        The standard table (``base.COLUMNS``); empty if the API is down or
+        answers with an error.
+    """
     data = get_json(SOURCE.url, params=PARAMS, timeout=config.CITY_TIMEOUT_S, retries=1)
     # ArcGIS reports errors as a normal answer with the key "error".
     if not isinstance(data, dict) or not isinstance(data.get("features"), list):
@@ -65,7 +70,14 @@ def fetch() -> pd.DataFrame:
 
 
 def parse(data: dict) -> list[dict]:
-    """Rename the fields of one API answer to the standard names."""
+    """Rename the fields of one API answer to the standard names.
+
+    Args:
+        data: The decoded JSON answer; its garages are in ``data["features"]``.
+
+    Returns:
+        One dict per garage with standard keys, ready for ``normalize``.
+    """
     rows = []
     for feature in data["features"]:
         attributes = feature.get("attributes") or {}
@@ -83,7 +95,14 @@ def parse(data: dict) -> list[dict]:
 
 
 def _garage_id(attributes: dict) -> str | None:
-    """"geneva-80", or "geneva-mont-blanc" for entries without a real id (id -1)."""
+    """Stable id of a Geneva garage: "geneva-80", or "geneva-mont-blanc" for entries without a real id (id -1).
+
+    Args:
+        attributes: The ``attributes`` of one ArcGIS feature.
+
+    Returns:
+        The id, or None if the entry has neither an id nor a name.
+    """
     number = attributes.get("id")
     if isinstance(number, (int, float)) and number > 0:
         return f"geneva-{int(number)}"
@@ -98,6 +117,12 @@ def _slug(name) -> str:
 
     Only the letters a-z and the digits 0-9 are kept. Several other characters in a
     row give a single "-", and there is no "-" at the start or the end.
+
+    Args:
+        name: The name of the garage (any value; it is turned into text first).
+
+    Returns:
+        The short id, e.g. "mont-blanc-p-r".
     """
     text = ""
     for character in str(name).lower():
@@ -109,7 +134,14 @@ def _slug(name) -> str:
 
 
 def _time(milliseconds) -> pd.Timestamp | None:
-    """ArcGIS time (milliseconds since 1970, UTC) -> timestamp; None if missing or broken."""
+    """Convert an ArcGIS time (milliseconds since 1970, UTC) to a timestamp.
+
+    Args:
+        milliseconds: The ``date`` attribute of a feature.
+
+    Returns:
+        A timezone-aware UTC timestamp, or None if the value is missing or not a number.
+    """
     if not isinstance(milliseconds, (int, float)):
         return None
     return pd.to_datetime(milliseconds, unit="ms", utc=True)

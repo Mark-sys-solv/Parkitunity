@@ -1,6 +1,6 @@
 """Download the occupancy history of the Basel garages (Open Data Basel-Stadt).
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Usage:
     python -m src.data.download_basel                             # last 12 months
@@ -48,6 +48,10 @@ STUCK_VALUES = 72
 def fetch_history(start: datetime, end: datetime) -> pd.DataFrame | None:
     """All hourly values of all Basel garages between start (inclusive) and end (exclusive).
 
+    Args:
+        start: First day (only the date is used).
+        end: Day after the last day (only the date is used).
+
     Returns:
         The raw table with the columns of the source (``published``, ``id``,
         ``title``, ``free``, ``total``), or ``None`` if the download failed.
@@ -67,13 +71,20 @@ def fetch_history(start: datetime, end: datetime) -> pd.DataFrame | None:
 
 
 def clean_history(raw: pd.DataFrame) -> pd.DataFrame:
-    """Same columns as the Zurich history: timestamp (Zurich time), garage_id, garage_name, free, total.
+    """Bring the raw Basel table into the same shape as the Zurich history.
 
     - Rows without garage or free spaces and negative counts are left out.
     - More free spaces than the capacity are cut to the capacity (the live
       data of ``src/data/cities/normalizer.py`` does the same).
     - A garage with two values at the same time keeps only one.
     - Values that are stuck for days are left out (``drop_stuck_values``).
+
+    Args:
+        raw: Output of ``fetch_history``.
+
+    Returns:
+        DataFrame with ``timestamp`` (Zurich time), ``garage_id``, ``garage_name``,
+        ``free`` and ``total``, sorted by time and garage.
     """
     history = pd.DataFrame({
         "timestamp": pd.to_datetime(raw["published"], utc=True).dt.tz_convert(ZURICH_TZ),
@@ -100,6 +111,13 @@ def drop_stuck_values(history: pd.DataFrame, max_values: int = STUCK_VALUES) -> 
     A garage in use changes its number every hour or two. A number that stays the
     same for days comes from a stuck sensor or a closed garage, and would teach
     the model a wrong pattern.
+
+    Args:
+        history: Table with ``garage_id``, ``timestamp`` and ``free``.
+        max_values: Longest allowed run of equal values (default 72 hourly values = 3 days).
+
+    Returns:
+        The history without the stuck runs (rows of each garage sorted by time).
     """
     parts = []
     for garage_id, rows in history.groupby("garage_id"):
@@ -123,7 +141,12 @@ def drop_stuck_values(history: pd.DataFrame, max_values: int = STUCK_VALUES) -> 
 
 
 def save_csv(history: pd.DataFrame, path: Path) -> None:
-    """Write the history. Timestamps keep their UTC offset, e.g. 2026-11-22T13:00:00+01:00."""
+    """Write the history to a CSV file. Timestamps keep their UTC offset, e.g. 2026-11-22T13:00:00+01:00.
+
+    Args:
+        history: Output of ``clean_history``.
+        path: The CSV file to write (its folder is created if needed).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
     out = history.copy()
     out["timestamp"] = out["timestamp"].map(pd.Timestamp.isoformat)
@@ -131,7 +154,11 @@ def save_csv(history: pd.DataFrame, path: Path) -> None:
 
 
 def print_summary(history: pd.DataFrame) -> None:
-    """Short report: period, rows and the values per garage."""
+    """Print a short report: period, rows and the values per garage.
+
+    Args:
+        history: Output of ``clean_history``.
+    """
     print("\n=== Summary ===")
     print(f"Garages: {history['garage_id'].nunique()}")
     if not history.empty:
@@ -144,7 +171,11 @@ def print_summary(history: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    """Download, clean, save and import the history of the Basel garages."""
+    """Download, clean, save and import the history of the Basel garages (command line).
+
+    Raises:
+        SystemExit: If ``--start`` is not before ``--end`` or the download failed.
+    """
     parser = argparse.ArgumentParser(description="Download historical occupancy of Basel garages (Open Data Basel-Stadt).")
     parser.add_argument("--start", type=parse_day, help="first day YYYY-MM-DD (default: 12 months ago)")
     parser.add_argument("--end", type=parse_day, help="last day YYYY-MM-DD, inclusive (default: yesterday)")

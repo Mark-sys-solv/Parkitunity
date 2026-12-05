@@ -1,6 +1,11 @@
 """Central configuration: paths, API endpoints and constants.
 
-Secrets are read from a local ``.env`` file (see ``.env.example``).
+AI use: the "Swiss cities" section was added with Claude Code (Anthropic) on
+2026-12-03 (marked below). TODO(team): describe AI use for the rest of the file.
+
+Secrets are read from a local ``.env`` file (see ``.env.example``). All
+assumptions of the recommendation (speeds, weights, prices, ...) are collected
+here, so they can be changed in one place.
 """
 
 import os
@@ -13,7 +18,11 @@ def load_env_file(path: Path) -> None:
     """Read ``KEY=VALUE`` lines from a ``.env`` file into the environment.
 
     Lines starting with ``#`` and empty lines are skipped. Variables that are
-    already set (e.g. in the terminal) are not overwritten.
+    already set (e.g. in the terminal) are not overwritten. A missing file is
+    not an error: the app then uses the default values below.
+
+    Args:
+        path: Location of the ``.env`` file.
     """
     if not path.exists():
         return
@@ -62,11 +71,12 @@ ROUTING_API_KEY: str = os.getenv("ROUTING_API_KEY", "")
 OPENROUTESERVICE_MATRIX_URL: str = "https://api.openrouteservice.org/v2/matrix/driving-car"
 
 # --- HTTP / caching ------------------------------------------------------------
-REQUEST_TIMEOUT_S: int = 10
+REQUEST_TIMEOUT_S: int = 10  # seconds to wait for an answer (per attempt) before giving up
 PARKING_TIMEOUT_S: int = 15  # ParkenDD regularly needs ~5 s to respond
 PARKING_CACHE_TTL_S: int = 60  # live data in the app is refreshed at most once a minute
-TRANSIT_CACHE_TTL_S: int = 300
+TRANSIT_CACHE_TTL_S: int = 300  # timetables change with the departure time: ask again after 5 minutes
 ROUTING_CACHE_TTL_S: int = 3600  # roads do not change – the same route is asked at most once an hour
+# Sent with every request, so the operators of the APIs can see who is asking.
 USER_AGENT: str = "Parkitunity/0.1 (university project)"
 
 # --- Domain constants --------------------------------------------------------

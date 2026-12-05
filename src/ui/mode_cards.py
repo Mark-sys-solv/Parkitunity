@@ -1,10 +1,11 @@
-# AI citation: this file was written with Claude (Anthropic).
 """Component "Wie kommst du am besten ans Ziel?": car and public transport side by side.
+
+AI use: written with Claude (Anthropic); HTML replaced by Streamlit elements with
+Claude Code (Anthropic) on 2026-12-03; ``car_time_text`` written with an AI coding
+assistant on 2026-12-02 (marked below).
 
 The faster option is recommended. The public transport card shows no price
 (the app has no reliable ticket prices).
-
-AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
 """
 
 import streamlit as st
@@ -22,19 +23,40 @@ from src.ui.text import plain
 
 
 def short_place(text: str) -> str:
-    """"Bahnhof Oerlikon, Zürich" -> "Bahnhof Oerlikon" (coordinates stay as they are)."""
+    """Shorten a place for the route line: "Bahnhof Oerlikon, Zürich" -> "Bahnhof Oerlikon".
+
+    Args:
+        text: The text the user typed (coordinates stay as they are).
+
+    Returns:
+        The part before the first comma.
+    """
     if parse_coordinates(text):
         return text.strip()
     return text.split(",")[0].strip()  # the part before the first comma
 
 
 def minutes_text(minutes: int) -> str:
-    """"12 Min." in German, "12 min" in English."""
+    """Minutes as text: "12 Min." in German, "12 min" in English.
+
+    Args:
+        minutes: Whole minutes.
+
+    Returns:
+        The text in the chosen language.
+    """
     return tr(f"{minutes} Min.", f"{minutes} min")
 
 
 def transfers_text(transfers: int) -> str:
-    """"Direkt", "1 Umstieg", "2 Umstiege"."""
+    """Number of changes as text: "Direkt", "1 Umstieg", "2 Umstiege".
+
+    Args:
+        transfers: Number of changes.
+
+    Returns:
+        The text in the chosen language.
+    """
     if transfers == 0:
         return tr("Direkt", "Direct")
     if transfers == 1:
@@ -43,7 +65,14 @@ def transfers_text(transfers: int) -> str:
 
 
 def savings_items(saved: dict[str, int]) -> list[tuple[str, str]]:
-    """(number, label) for the two values of the savings row (output of ``savings``)."""
+    """(number, label) for the two values of the savings row.
+
+    Args:
+        saved: Output of ``mode_compare.savings``.
+
+    Returns:
+        Time saved and the shorter travel time in percent.
+    """
     return [
         (minutes_text(saved["minutes"]), tr("Zeitersparnis", "Time saved")),
         (f"{saved['percent']} %", tr("Kürzere Reisezeit", "Shorter travel time")),
@@ -53,7 +82,14 @@ def savings_items(saved: dict[str, int]) -> list[tuple[str, str]]:
 def car_time_text(car: CarOption, estimated: bool) -> str:
     """What the car time is made of, e.g. "16 Min. Fahrt + 4 Min. zu Fuss · ohne Live-Verkehr".
 
-    AI citation: written with an AI coding assistant on 2026-12-02.
+    AI citation: written with Claude Opus 5.5 on 2026-12-02.
+
+    Args:
+        car: The car option (must be available).
+        estimated: True if the driving time is only estimated (no routing API key).
+
+    Returns:
+        The text in the chosen language.
     """
     walk = int(car["garage"]["walk_min"])
     drive = car["total_min"] - walk  # so the two parts add up exactly to the big number
@@ -65,7 +101,14 @@ def car_time_text(car: CarOption, estimated: bool) -> str:
 
 
 def transit_time_text(transit: TransitOption) -> str:
-    """What the public transport time is made of, e.g. "18 Min. Fahrt + 4 Min. Warten"."""
+    """What the public transport time is made of, e.g. "18 Min. Fahrt + 4 Min. Warten".
+
+    Args:
+        transit: The transit option (must be available).
+
+    Returns:
+        The text in the chosen language ("Leaves right away" without waiting).
+    """
     wait = transit["wait_min"]
     if not wait:
         return tr("Abfahrt sofort", "Leaves right away")
@@ -107,7 +150,11 @@ def _big_numbers(mode: str, option: CarOption | TransitOption, show_cost: bool) 
 
 
 def _card(mode: str, recommended: bool):
-    """Empty card container; the key tells the CSS which card is recommended."""
+    """Empty card container; the key tells the CSS which card is recommended.
+
+    Returns:
+        The container, to be used with ``with``.
+    """
     key = f"mode_card_{mode}"
     if recommended:
         key = key + "_best"
@@ -183,7 +230,14 @@ def _savings_row(comparison: ModeComparison) -> None:
 
 
 def verdict_text(comparison: ModeComparison) -> str | None:
-    """One sentence with the answer, e.g. "Mit dem ÖV bist du 6 Min. schneller am Ziel." (None: no winner)."""
+    """One sentence with the answer, e.g. "Mit dem ÖV bist du 6 Min. schneller am Ziel.".
+
+    Args:
+        comparison: Output of ``compare_modes``.
+
+    Returns:
+        The sentence in the chosen language, or None if there is no winner.
+    """
     saved = savings(comparison)
     if saved is None:
         return None
@@ -194,7 +248,14 @@ def verdict_text(comparison: ModeComparison) -> str | None:
 
 
 def footnote(parking_hours: float) -> str:
-    """Small print below the comparison."""
+    """Small print below the comparison: how times and costs are calculated.
+
+    Args:
+        parking_hours: The assumed length of stay.
+
+    Returns:
+        The text in the chosen language.
+    """
     text = tr(
         f"Reisezeit pro Weg; Autokosten hin und zurück inklusive angenommener Parkdauer von {parking_hours:g} Stunden. "
         "ÖV-Reisezeit inklusive Wartezeit ab deiner Abfahrtszeit. Empfohlen wird die schnellere Option. "
@@ -217,7 +278,16 @@ def render_mode_cards(
     destination_text: str,
     parking_hours: float,
 ) -> None:
-    """Show the whole component."""
+    """Show the whole component: route line, car card, public transport card, savings and small print.
+
+    Args:
+        comparison: Output of ``compare_modes``.
+        origin: Start of the trip (for the Google Maps links).
+        destination: Destination of the trip.
+        origin_text: What the user typed as start (shown in the route line).
+        destination_text: What the user typed as destination.
+        parking_hours: The assumed length of stay (for the small print).
+    """
     with st.container(key="mode_route"):
         _note(f"{short_place(origin_text)} → {short_place(destination_text)}")
     winner = comparison["recommendation"]

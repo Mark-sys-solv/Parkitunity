@@ -1,8 +1,11 @@
 """UI data layer: cached backend calls.
 
-Every API/model call of the app goes through this module, so that Streamlit
-caches results across reruns (``st.cache_data``). The hourly prices come
-from ``data/garage_prices.csv`` (see ``src/data/prices.py``).
+AI use: TODO(team): describe AI use.
+
+The API and model calls of the app go through this module (only the model
+metadata for the "synthetic data" warning is read in app.py directly), so that
+Streamlit caches results across reruns (``st.cache_data``). The hourly prices
+come from ``data/garage_prices.csv`` (see ``src/data/prices.py``).
 """
 
 from datetime import date, datetime
@@ -37,12 +40,24 @@ STATUS_LABELS = {
 
 
 def now() -> datetime:
-    """Current time in Zurich (the server itself may run in UTC)."""
+    """Current time in Zurich (the server itself may run in UTC).
+
+    Returns:
+        A timezone-aware datetime in Europe/Zurich.
+    """
     return datetime.now(TZ)
 
 
 def display_name(name: str, garage_id: str) -> str:
-    """"Parkhaus Urania" instead of ParkenDD's bare "Urania"."""
+    """Name to show for a garage: "Parkhaus Urania" instead of ParkenDD's bare "Urania".
+
+    Args:
+        name: Name from the data source.
+        garage_id: Id of the garage; ids with "parkplatz" are open-air car parks.
+
+    Returns:
+        The name, with "Parkhaus " or "Parkplatz " in front if it does not start with "Park".
+    """
     if name.lower().startswith("park"):
         return name
     if "parkplatz" in garage_id:
@@ -51,7 +66,14 @@ def display_name(name: str, garage_id: str) -> str:
 
 
 def availability(free: int) -> str:
-    """Traffic-light status of a number of free spots: "good", "tight" or "full" (thresholds: config)."""
+    """Traffic-light status of a number of free spots (thresholds in config).
+
+    Args:
+        free: Free spaces.
+
+    Returns:
+        "good" (from ``FREE_GREEN_FROM``), "tight" (from ``FREE_ORANGE_FROM``) or "full".
+    """
     if free >= config.FREE_GREEN_FROM:
         return "good"
     if free >= config.FREE_ORANGE_FROM:
@@ -63,6 +85,12 @@ def status_color(status: str) -> str:
     """Colour of a traffic-light state in the light or dark palette (theme.py).
 
     The colour is always shown together with the label, never alone.
+
+    Args:
+        status: "good", "tight" or "full".
+
+    Returns:
+        The colour as "#rrggbb".
     """
     palette = theme.colors()
     if status == "good":
@@ -78,36 +106,72 @@ STATUS_TEXT_COLORS = {"good": "green", "tight": "orange", "full": "red"}
 
 
 def free_color(free: int) -> str:
-    """Streamlit colour name for a number of free spots: "green", "orange" or "red" (thresholds: config)."""
+    """Streamlit colour name for a number of free spots (thresholds in config).
+
+    Args:
+        free: Free spaces.
+
+    Returns:
+        "green", "orange" or "red", for Markdown (":green[...]") and ``st.badge``.
+    """
     return STATUS_TEXT_COLORS[availability(free)]
 
 
 def status_label(status: str) -> str:
-    """Label of a traffic-light state in the chosen language, e.g. "good" -> "Gut verfügbar"."""
+    """Label of a traffic-light state in the chosen language, e.g. "good" -> "Gut verfügbar".
+
+    Args:
+        status: "good", "tight" or "full".
+
+    Returns:
+        The label in German or English.
+    """
     german, english = STATUS_LABELS[status]
     return tr(german, english)
 
 
 def prices_known(city: str = config.DEFAULT_CITY) -> bool:
-    """True if hourly prices are known for this city (Zurich, Basel, St. Gallen; not Winterthur, Geneva)."""
+    """Check whether hourly prices are known for this city (Zurich, Basel, St. Gallen; not Winterthur, Geneva).
+
+    Args:
+        city: City key.
+
+    Returns:
+        True if at least one garage of the city has a price.
+    """
     return prices.city_has_prices(city)
 
 
 def prices_checked_on() -> str:
-    """Date the prices were copied from the operators' websites, e.g. "03.12.2026" / "3 Dec 2026"."""
+    """Date the prices were copied from the operators' websites.
+
+    Returns:
+        The date in the chosen language, e.g. "03.12.2026" / "3 Dec 2026".
+    """
     day = date.fromisoformat(config.PRICES_CHECKED_ON)
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     return tr(day.strftime("%d.%m.%Y"), f"{day.day} {months[day.month - 1]} {day.year}")
 
 
 def occupancy_source(city: str) -> str:
-    """Where the occupancy of a city comes from and its licence, e.g. "Open Data Basel-Stadt, CC BY 4.0"."""
+    """Where the occupancy of a city comes from and its licence.
+
+    Args:
+        city: City key.
+
+    Returns:
+        e.g. "Parkhäuser Basel-Stadt / Open Data Basel-Stadt, CC BY 4.0".
+    """
     source = registry.get_source(city)
     return f"{source.attribution}, {source.licence}"
 
 
 def uses_synthetic_db() -> bool:
-    """True if the database contains invented data."""
+    """Check whether the database contains invented (synthetic) data.
+
+    Returns:
+        True for synthetic development data, False otherwise (also without a database).
+    """
     db = Path(config.DB_PATH)
     return db.exists() and database.is_synthetic(db)
 
@@ -116,11 +180,17 @@ def uses_synthetic_db() -> bool:
 
 
 def geocode(query: str, city: str = config.DEFAULT_CITY) -> Location | None:
-    """Resolve an address, place name or ``"lat, lon"`` (Nominatim, cached); ``None`` if unknown.
-
-    The returned ``Location.name`` is the short name of the place that was found.
+    """Resolve an address, place name or ``"lat, lon"`` (Nominatim, cached).
 
     Addresses in ``city`` are preferred. For Zurich the default area of the address search is used.
+
+    Args:
+        query: The text the user typed.
+        city: City key of the chosen city.
+
+    Returns:
+        The place, with ``Location.name`` = the short name of what was found
+        (e.g. "Höschgasse, 8008 Zürich"); ``None`` if nothing was found.
     """
     viewbox = None
     if city != config.DEFAULT_CITY:
@@ -141,7 +211,22 @@ def geocode(query: str, city: str = config.DEFAULT_CITY) -> Location | None:
 def candidates(dest_lat: float, dest_lon: float, departure_iso: str,
                origin_lat: float | None = None, origin_lon: float | None = None,
                city: str = config.DEFAULT_CITY) -> pd.DataFrame:
-    """All garages of the city for the trip (``build_candidates``, without price limit)."""
+    """All garages of the city for the trip (``build_candidates``, without price limit).
+
+    The arguments are plain numbers and text (not ``Location`` or ``datetime``
+    objects), so Streamlit can use them as the cache key.
+
+    Args:
+        dest_lat: Latitude of the destination.
+        dest_lon: Longitude of the destination.
+        departure_iso: Departure time as ISO text.
+        origin_lat: Latitude of the start (None = unknown start).
+        origin_lon: Longitude of the start (None = unknown start).
+        city: City key.
+
+    Returns:
+        The table of ``build_candidates`` (one row per garage).
+    """
     origin = None
     if origin_lat is not None and origin_lon is not None:
         origin = Location(origin_lat, origin_lon)
@@ -154,7 +239,21 @@ class TransitUnavailable(Exception):
 
 @st.cache_data(ttl=config.TRANSIT_CACHE_TTL_S, show_spinner=False)
 def _transit(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float, departure_iso: str) -> TransitOption:
-    """Cached request to the transit API."""
+    """Cached request to the transit API (plain arguments, so they can be the cache key).
+
+    Args:
+        origin_lat: Latitude of the start.
+        origin_lon: Longitude of the start.
+        dest_lat: Latitude of the destination.
+        dest_lon: Longitude of the destination.
+        departure_iso: Departure time as ISO text.
+
+    Returns:
+        The transit option (see ``mode_compare.transit_option``).
+
+    Raises:
+        TransitUnavailable: If there is no connection; a raised error is not cached.
+    """
     option = transit_option(
         Location(origin_lat, origin_lon), Location(dest_lat, dest_lon), datetime.fromisoformat(departure_iso)
     )
@@ -164,7 +263,16 @@ def _transit(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: fl
 
 
 def transit(origin: Location, destination: Location, departure: datetime) -> TransitOption:
-    """Next public transport connection (``NO_TRANSIT`` if the API fails)."""
+    """Next public transport connection for the trip.
+
+    Args:
+        origin: Start of the trip.
+        destination: Destination of the trip.
+        departure: Planned departure.
+
+    Returns:
+        The transit option, or ``NO_TRANSIT`` if the API fails or finds no connection.
+    """
     try:
         return _transit(origin.lat, origin.lon, destination.lat, destination.lon, departure.isoformat())
     except TransitUnavailable:
@@ -173,7 +281,15 @@ def transit(origin: Location, destination: Location, departure: datetime) -> Tra
 
 @st.cache_data(ttl=config.PARKING_CACHE_TTL_S, show_spinner=False)
 def forecast_curve(garage_id: str, hours: int) -> pd.DataFrame:
-    """Cached forecast (``predict.forecast_curve``)."""
+    """Cached forecast curve of one garage (``predict.forecast_curve``).
+
+    Args:
+        garage_id: Stable garage id.
+        hours: Length of the curve in hours.
+
+    Returns:
+        DataFrame with ``timestamp`` and ``free_pred``, every 15 minutes.
+    """
     return predict.forecast_curve(garage_id, hours)
 
 
@@ -182,10 +298,16 @@ LIVE_COLUMNS = ["garage_id", "name", "lat", "lon", "capacity", "free_now", "pric
 
 @st.cache_data(ttl=config.PARKING_CACHE_TTL_S, show_spinner=False)
 def live_garages(city: str = config.DEFAULT_CITY) -> pd.DataFrame:
-    """All garages of a city with their live occupancy, one row each (columns ``LIVE_COLUMNS``).
+    """All garages of a city with their live occupancy, one row each.
 
     Used for the overview cards and for the map before a destination is entered.
     Garages without a current value are left out.
+
+    Args:
+        city: City key.
+
+    Returns:
+        DataFrame with the columns ``LIVE_COLUMNS``.
     """
     rows = []
     for garage in fetch_garages(city):

@@ -1,6 +1,6 @@
 """Bern: no live data yet - the operator only gives it out on request.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Checked on 2026-12-03 on https://www.bernparking.ch (Parkleitsystem Bern AG):
 "Das Zugreifen der Parkdaten von der Homepage über einen Roboter ist nicht
@@ -37,5 +37,9 @@ SOURCE = CitySource(
 
 
 def fetch() -> pd.DataFrame:
-    """No request is made: without permission there is no data (an empty standard table)."""
+    """No request is made: without permission there is no data.
+
+    Returns:
+        An empty standard table.
+    """
     return empty_table()

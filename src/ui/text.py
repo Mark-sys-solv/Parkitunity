@@ -1,6 +1,6 @@
 """Safe text for Streamlit's Markdown (st.markdown, st.caption, st.title, ...).
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Streamlit reads every text as Markdown: ``*`` makes it italic, ``:red[...]`` colours
 it, ``[a](b)`` is a link. Names of car parks and addresses come from outside, so
@@ -13,9 +13,15 @@ MARKDOWN_CHARACTERS = "\\`*_{}[]()<>#+-.!|:~$="
 
 
 def plain(text) -> str:
-    """The text with a backslash before every Markdown character, e.g. "Parkhaus *1*" -> "Parkhaus \\*1\\*".
+    r"""Escape every Markdown character, e.g. "Parkhaus *1*" -> "Parkhaus \*1\*".
 
     st.markdown then shows exactly the original text.
+
+    Args:
+        text: Any value; it is turned into text first.
+
+    Returns:
+        The text with a backslash before every character of ``MARKDOWN_CHARACTERS``.
     """
     result = ""
     for character in str(text):

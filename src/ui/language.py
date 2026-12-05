@@ -1,6 +1,6 @@
 """Language switch: the page can be shown in German or English.
 
-AI citation: written with an AI coding assistant on 2026-12-02.
+AI use: written with Claude Opus 5.5 on 2026-12-02.
 
 Every text on the page is written in both languages, right where it is used:
 
@@ -20,19 +20,38 @@ LANGUAGE_NAMES = {"de": "DE", "en": "EN"}  # short, so the switch fits next to t
 
 
 def current_language() -> str:
-    """"de" or "en": what the user chose (English until the switch is drawn the first time)."""
+    """The language the user chose (English until the switch is drawn the first time).
+
+    Returns:
+        "de" or "en".
+    """
     return st.session_state.get(LANGUAGE_KEY, DEFAULT_LANGUAGE)
 
 
 def tr(german: str, english: str) -> str:
-    """Return the German or the English text, depending on the chosen language."""
+    """Return the German or the English text, depending on the chosen language.
+
+    Args:
+        german: The German text.
+        english: The English text.
+
+    Returns:
+        One of the two texts.
+    """
     if current_language() == "en":
         return english
     return german
 
 
 def language_name(code: str) -> str:
-    """Text of a switch option, e.g. "en" -> "EN"."""
+    """Text of a switch option, e.g. "en" -> "EN".
+
+    Args:
+        code: "de" or "en".
+
+    Returns:
+        The short name shown in the switch.
+    """
     return LANGUAGE_NAMES[code]
 
 
@@ -48,7 +67,11 @@ def init_language() -> None:
 
 
 def render_language_switch() -> str:
-    """Show the switch DE | EN and return the chosen language code."""
+    """Show the switch DE | EN.
+
+    Returns:
+        The chosen language code ("de" or "en").
+    """
     init_language()
     return st.segmented_control(
         "Sprache / Language",

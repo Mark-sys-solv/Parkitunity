@@ -1,8 +1,8 @@
-# AI citation: this file was written with Claude (Anthropic).
 """All custom CSS of the app in one place (layout, typography, colours, spacing and motion).
 
-AI citation: redesign written with an AI coding assistant on 2026-12-03; moved from our own
-HTML snippets to native Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude (Anthropic); redesign written with Claude Opus 5.5
+on 2026-12-03; moved from our own HTML snippets to native Streamlit elements with
+Claude Code (Anthropic) on 2026-12-03. The phone and touch rules are marked in the CSS.
 
 Most of the look comes from Streamlit's own theme (``.streamlit/config.toml``);
 this CSS adds what the theme cannot do. Its colours come from the light or the
@@ -10,11 +10,16 @@ dark palette in ``theme.py``. The page is built only from Streamlit elements
 (st.markdown, st.caption, st.badge, st.progress, ...). The CSS finds them by
 
 - ``.st-key-<key>``: Streamlit adds this class to every container and widget with a ``key``,
-  e.g. ``st.container(key="overview")`` -> ``.st-key-overview``,
+  e.g. ``st.container(key="overview")`` -> ``.st-key-overview``. This is how we style
+  single parts of the page without writing our own HTML,
 - ``data-testid``: Streamlit's own names of its elements, e.g. ``stCaptionContainer`` for
   st.caption, ``stMarkdownContainer`` for st.markdown, ``stProgressBarTrack`` for st.progress.
 
-The only HTML left is the light / dark switch (``.pk-theme-switch``, see header.py).
+These class names and test ids are not an official interface of Streamlit: a
+Streamlit update can rename them, and then single rules stop working.
+
+The only visible HTML left is the light / dark switch (``.pk-theme-switch``, see
+header.py); ``search.scroll_to_results`` adds a small script without visible HTML.
 
 Design: a calm, premium look. Deep navy page, cards a little lighter, one electric
 blue accent, green / amber / red only for availability. Big numbers, generous
@@ -44,6 +49,9 @@ def hero_photos() -> str:
     own rule. A CSS animation only starts again when its name changes, so every city also gets its
     own animation names ("pk-photo-zurich", "pk-photo-basel", ...). A city without a photo file gets
     no photo rule: then the dark blue gradient of the hero is shown.
+
+    Returns:
+        The CSS rules as text.
     """
     text = ""
     for city in cities.CITIES:
@@ -65,6 +73,12 @@ def pin_icon(color: str) -> str:
     The SVG drawing is written into the address itself ("data:"). "<", ">" and "#" are
     written as %3C, %3E and %23: the safety filter of st.html would delete the whole
     style block if it found "<" followed by a letter (see build_css).
+
+    Args:
+        color: Stroke colour as "#rrggbb".
+
+    Returns:
+        A CSS ``url(...)`` value.
     """
     stroke = color.replace("#", "%23")
     return ("url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' "
@@ -79,6 +93,12 @@ def build_css(palette: dict[str, str]) -> str:
     Careful: never write "<" followed by a letter inside the CSS (not even in a comment). st.html
     runs the HTML through a safety filter (DOMPurify) that then deletes the whole style block.
     Colours like ``{p['accent']}1f`` add two hex digits of transparency (1f = 12 %) to a colour.
+
+    Args:
+        palette: ``theme.DARK`` or ``theme.LIGHT``.
+
+    Returns:
+        A ``<style>`` block as text.
     """
     p = palette  # short name, because it is used very often below
     return f"""
@@ -476,7 +496,7 @@ h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
     .st-key-stats {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
 }}
 /* Phones: Streamlit stacks the columns; less empty space, a smaller hero and a shorter map.
-   AI citation: phone layout written with an AI coding assistant on 2026-12-01, adapted 2026-12-03. */
+   AI citation: phone layout written with Claude Opus 5.5 on 2026-12-01, adapted 2026-12-03. */
 @media (max-width: 640px) {{
     [data-testid="stMainBlockContainer"] {{ padding: 0 0.9rem 2rem; }}
     /* Navigation bar: logo, light / dark switch and DE | EN on the first line, the city on the second.
@@ -520,7 +540,7 @@ h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
 }}
 /* ---------- Touch screens (iPhone, iPad, Android) ----------
    "pointer: coarse" = the device is used with a finger instead of a mouse.
-   AI citation: touch rules written with an AI coding assistant on 2026-12-03. */
+   AI citation: touch rules written with Claude Opus 5.5 on 2026-12-03. */
 @media (pointer: coarse) {{
     /* Safari on the iPhone zooms into the page when you tap a text field whose letters are smaller
        than 16 px (our base size is 15 px). With 16 px the page stays as it is. */

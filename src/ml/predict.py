@@ -1,6 +1,8 @@
-# AI citation: this file was written with Claude (Anthropic), following the group's document
-# "Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11).
 """Occupancy prediction: the only place where forecasts are calculated.
+
+AI use: written with Claude (Anthropic), following the group's document
+"Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11); later
+changes are marked "AI citation" below.
 
 The main model answers "how many spaces are free in 1 hour?". Extra models
 answer the same for later arrivals (``LONG_HORIZONS_MIN``: 2, 3, 4 and 6 hours).
@@ -62,7 +64,7 @@ logger = logging.getLogger(__name__)
 FREQ = f"{FEATURE_FREQ_MIN}min"
 PROFILE_WEEKS = 4  # history used for the typical week
 DEVIATION_DECAY_MIN = 90  # e-folding time of the "current deviation" (half-life ~1 h)
-NOW_TOLERANCE = pd.Timedelta(minutes=5)
+NOW_TOLERANCE = pd.Timedelta(minutes=5)  # a few minutes around now still count as now (small clock differences)
 MAX_AGE = pd.Timedelta(minutes=30)  # older measurements no longer count as "now"
 HORIZON = pd.Timedelta(minutes=FORECAST_HORIZON_MIN)
 BUNDLE_KEYS = ["model", "features", "garages", "capacities", "medians", "info"]  # what model.pkl must contain
@@ -81,10 +83,17 @@ def clear_caches() -> None:
 # --- The model file -----------------------------------------------------------------
 
 def load_model(path=None) -> dict | None:
-    """Load the trained model bundle, or ``None`` if there is none (yet).
+    """Load a trained model bundle (the dict saved by ``train.py``).
 
     The file is read once and cached; a retrained model (newer file) is picked
     up automatically on the next call.
+
+    Args:
+        path: The model file; default ``MODEL_PATH`` (Zurich).
+
+    Returns:
+        The bundle with the keys ``BUNDLE_KEYS`` (and ``long_models``), or
+        ``None`` if the file is missing or cannot be loaded.
     """
     if path is None:
         path = MODEL_PATH
@@ -97,7 +106,15 @@ def load_model(path=None) -> dict | None:
 
 @st.cache_resource(show_spinner=False, max_entries=4)  # Streamlit keeps the results in memory (2 cities)
 def _load_bundle(path: str, mtime: float) -> dict | None:
-    """Read the model file once (``mtime``: a newer file is read again)."""
+    """Read the model file once and check that it is a complete bundle.
+
+    Args:
+        path: The model file as text.
+        mtime: Time of the last change of the file; part of the cache key, so a newer file is read again.
+
+    Returns:
+        The bundle, or None if the file is broken or incomplete (the error is logged).
+    """
     try:
         bundle = joblib.load(path)  # written by train.py
     except Exception:  # corrupt file, incompatible sklearn version, ...
@@ -118,12 +135,22 @@ def model_paths() -> dict:
 
     AI citation: written with Claude Code (Anthropic) on 2026-12-03. A function
     (not a constant), so the tests can replace ``MODEL_PATH`` and ``BASEL_MODEL_PATH``.
+
+    Returns:
+        ``{"zurich": MODEL_PATH, "basel": BASEL_MODEL_PATH}``.
     """
     return {"zurich": MODEL_PATH, "basel": BASEL_MODEL_PATH}
 
 
 def has_model(city: str) -> bool:
-    """True if a trained model for this city can be loaded (the UI says so if not)."""
+    """Check whether a trained model for this city can be loaded (the UI says so if not).
+
+    Args:
+        city: City key, e.g. "basel".
+
+    Returns:
+        True if the city has a model file that loads, False otherwise (e.g. Geneva).
+    """
     path = model_paths().get(city)
     if path is None:
         return False  # e.g. Geneva: no history to learn from yet
@@ -140,7 +167,11 @@ def _bundle_for(garage_id: str) -> dict | None:
 
 
 def model_info() -> dict | None:
-    """Metadata of the current model (data source, metrics, ...), if any."""
+    """Metadata of Zurich's model (data source, metrics, ...), if any.
+
+    Returns:
+        The ``info`` dict of the bundle saved by ``train.py``, or None without a model.
+    """
     bundle = load_model()
     if bundle is None:
         return None
@@ -203,6 +234,10 @@ def predict_free(garage_id: str, timestamps) -> np.ndarray:
 def forecast_curve(garage_id: str, hours: float = FORECAST_CURVE_HOURS) -> pd.DataFrame:
     """Forecast from now until ``hours`` ahead, every 15 minutes (via ``predict_free``).
 
+    Args:
+        garage_id: Stable garage id.
+        hours: Length of the curve in hours (default ``FORECAST_CURVE_HOURS``).
+
     Returns:
         DataFrame with ``timestamp`` (Zurich time) and ``free_pred``.
     """
@@ -223,8 +258,14 @@ def _value_at(target: pd.Timestamp, now: pd.Timestamp, history: pd.DataFrame,
     """Unlimited estimate for one time, see the steps at the top of the file.
 
     Args:
+        target: The time to estimate (UTC).
+        now: The current time (UTC).
+        history: Measurements of the garage (output of ``_history``).
         forecast: Output of ``_forecast_in_1h``: (free now, free in 1 hour), or None.
         later: Output of ``_forecasts_later``: {minutes ahead: forecast}, may be empty.
+
+    Returns:
+        The estimated free spaces (not yet rounded or limited to the capacity).
     """
     # A time in the past (a few minutes ago still counts as now): simply what was measured then.
     if target < now - NOW_TOLERANCE:
@@ -279,6 +320,17 @@ def _between_models(history: pd.DataFrame, target: pd.Timestamp, time_a: pd.Time
     The typical week gives the shape of the day, the two models say how much
     today differs from it. That difference is blended linearly from the first
     model to the second, so the curve meets both forecasts exactly.
+
+    Args:
+        history: Measurements of the garage, for the typical week.
+        target: The time to estimate.
+        time_a: Time of the first model's forecast.
+        value_a: The first model's forecast.
+        time_b: Time of the second model's forecast.
+        value_b: The second model's forecast.
+
+    Returns:
+        The estimated free spaces at ``target``.
     """
     share = (target - time_a) / (time_b - time_a)  # 0 = first model, 1 = second model
     typical = _typical_value(history, target)
@@ -298,6 +350,11 @@ def _model_input(history: pd.DataFrame, garage_id: str, now: pd.Timestamp):
 
     A measurement of the last 30 minutes counts as "now". All models (1 hour and
     later) get the same input row.
+
+    Args:
+        history: Measurements of the garage.
+        garage_id: Stable garage id.
+        now: The current time (UTC).
 
     Returns:
         ``(bundle, latest, x)``, or ``None`` without a model, for a garage the
@@ -328,9 +385,16 @@ def _model_input(history: pd.DataFrame, garage_id: str, now: pd.Timestamp):
 
 
 def _forecast_in_1h(history: pd.DataFrame, garage_id: str, now: pd.Timestamp) -> tuple | None:
-    """Ask the model: (free spaces now, predicted free spaces in 1 hour).
+    """Ask the 1-hour model for one garage.
 
-    ``None`` if there is no usable model input (see ``_model_input``).
+    Args:
+        history: Measurements of the garage.
+        garage_id: Stable garage id.
+        now: The current time (UTC).
+
+    Returns:
+        ``(free spaces now, predicted free spaces in 1 hour)``, or ``None`` if
+        there is no usable model input (see ``_model_input``).
     """
     model_input = _model_input(history, garage_id, now)
     if model_input is None:
@@ -341,9 +405,16 @@ def _forecast_in_1h(history: pd.DataFrame, garage_id: str, now: pd.Timestamp) ->
 
 
 def _forecasts_later(history: pd.DataFrame, garage_id: str, now: pd.Timestamp) -> dict:
-    """Ask the extra models for later arrivals: {minutes ahead: predicted free spaces}.
+    """Ask the extra models for later arrivals.
 
-    Empty for an older model file without extra models, or without usable input.
+    Args:
+        history: Measurements of the garage.
+        garage_id: Stable garage id.
+        now: The current time (UTC).
+
+    Returns:
+        {minutes ahead: predicted free spaces}; empty for an older model file
+        without extra models, or without usable input.
     """
     model_input = _model_input(history, garage_id, now)
     if model_input is None:
@@ -360,6 +431,13 @@ def _typical_value(history: pd.DataFrame, when: pd.Timestamp) -> float | None:
     """Mean free spots at the same weekday and time of day (±15 min; hourly data: interpolated).
 
     Public holidays count as Sundays (Zurich's calendar; Basel's differs only on 2 January).
+
+    Args:
+        history: Measurements of the garage (the last ``PROFILE_WEEKS`` weeks).
+        when: The time to look up.
+
+    Returns:
+        The typical number of free spaces, or None if there is no measurement at that time of the week.
     """
     local = history["timestamp"].dt.tz_convert(ZURICH_TZ)
     when_local = when.tz_convert(ZURICH_TZ)
@@ -412,6 +490,13 @@ def _history(garage_id: str) -> pd.DataFrame:
 
     The live value is skipped for a synthetic database: mixing invented
     history with a real current value would produce meaningless forecasts.
+
+    Args:
+        garage_id: Stable garage id.
+
+    Returns:
+        DataFrame with ``timestamp`` (UTC), ``garage_id``, ``free_spots`` and
+        ``capacity``, sorted by time; empty if nothing is known.
     """
     cached = _HISTORY_CACHE.get(garage_id)
     if cached is not None:

@@ -1,9 +1,10 @@
-# AI citation: this file was written with Claude (Anthropic).
 """Component "Parkhausprognose": what our ML model expects for one garage.
+
+AI use: written with Claude (Anthropic); HTML replaced by Streamlit elements with
+Claude Code (Anthropic) on 2026-12-03.
 
 All forecast numbers come from ``predict_free`` (via the ranking and
 ``forecast_curve``), so list, car card and chart always show the same value.
-AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
 """
 
 import math
@@ -30,7 +31,15 @@ LABEL_SHIFT_PX = 80  # the label stands next to the arrival line
 
 
 def curve_hours(arrival: pd.Timestamp, now: pd.Timestamp) -> int:
-    """Length of the chart: 6 h, or longer so that a later arrival is still visible (max. 24 h)."""
+    """Length of the chart: 6 h, or longer so that a later arrival is still visible (max. 24 h).
+
+    Args:
+        arrival: Arrival at the garage.
+        now: The current time.
+
+    Returns:
+        Hours to show.
+    """
     needed = math.ceil((arrival - now) / pd.Timedelta(hours=1) + 1)  # 1 h of space after the arrival
     return min(max(config.FORECAST_CURVE_HOURS, needed), config.FORECAST_CURVE_MAX_HOURS)
 
@@ -40,6 +49,11 @@ def chart_data(curve: pd.DataFrame, arrival: pd.Timestamp, arrival_free: int) ->
 
     The arrival usually lies between two 15-minute steps. Its value is added
     to the line, so the green dot lies exactly on it.
+
+    Args:
+        curve: Output of ``forecast_curve``.
+        arrival: Arrival at the garage.
+        arrival_free: Forecast for the arrival.
 
     Returns:
         (columns ``time`` and ``free``, is the arrival inside the chart?).
@@ -56,7 +70,14 @@ def chart_data(curve: pd.DataFrame, arrival: pd.Timestamp, arrival_free: int) ->
 
 
 def clock_text(times: pd.Series) -> pd.Series:
-    """Zurich clock time as text, e.g. "2026-11-25T11:30:00"."""
+    """Zurich clock time as text, e.g. "2026-11-25T11:30:00".
+
+    Args:
+        times: Timezone-aware timestamps.
+
+    Returns:
+        The times as text, without time zone.
+    """
     return times.dt.tz_convert(config.ZURICH_TZ).dt.strftime("%Y-%m-%dT%H:%M:%S")
 
 
@@ -138,14 +159,25 @@ def forecast_chart(curve: pd.DataFrame, free_now: int | None, arrival: pd.Timest
 
 
 def spots_text(free: int) -> str:
-    """"194 freie Plätze" or "1 freier Platz"."""
+    """Free spaces as text, e.g. "194 freie Plätze" or "1 freier Platz".
+
+    Args:
+        free: Free spaces.
+
+    Returns:
+        The text in the chosen language (singular for 1).
+    """
     if free == 1:
         return tr("1 freier Platz", "1 free space")
     return tr(f"{free} freie Plätze", f"{free} free spaces")
 
 
 def render_header(free_at_arrival: int) -> None:
-    """The expected availability at arrival as a small coloured pill."""
+    """The expected availability at arrival as a small coloured pill.
+
+    Args:
+        free_at_arrival: Forecast for the arrival.
+    """
     status = backend.status_label(backend.availability(free_at_arrival))
     with st.container(key="forecast_head", horizontal=True, horizontal_alignment="distribute",
                       vertical_alignment="center"):
@@ -154,7 +186,14 @@ def render_header(free_at_arrival: int) -> None:
 
 
 def garage_facts(garage: dict) -> list[tuple[str, str]]:
-    """(label, value) rows with the details of one garage (a row of the ranking)."""
+    """(label, value) rows with the details of one garage.
+
+    Args:
+        garage: A row of the ranking as dict.
+
+    Returns:
+        Walk, total travel time, price and total spaces, as texts in the chosen language.
+    """
     walk_min = int(garage["walk_min"])
     total_min = round(garage["drive_min"] + garage["walk_min"])
     price = "–"
@@ -172,7 +211,11 @@ def garage_facts(garage: dict) -> list[tuple[str, str]]:
 
 
 def render_facts(garage: dict) -> None:
-    """The details of the garage as a small two-column list (label on the left, value on the right)."""
+    """The details of the garage as a small two-column list (label on the left, value on the right).
+
+    Args:
+        garage: A row of the ranking as dict.
+    """
     facts = garage_facts(garage)
     with st.container(key="fact_list"):
         for i in range(len(facts)):
@@ -186,6 +229,13 @@ def legend_items(has_measurement: bool, has_forecast: bool = True) -> list[str]:
     """The entries of the legend below the chart as Markdown (the symbols in the blue of the chart).
 
     Without an ML model the line is simply the current value.
+
+    Args:
+        has_measurement: True if the chart shows the live measurement (blue dot).
+        has_forecast: False for a city without an ML model.
+
+    Returns:
+        One Markdown text per entry.
     """
     items = []
     if has_measurement:
@@ -198,7 +248,12 @@ def legend_items(has_measurement: bool, has_forecast: bool = True) -> list[str]:
 
 
 def render_legend(has_measurement: bool, has_forecast: bool = True) -> None:
-    """Legend below the chart, centred."""
+    """Legend below the chart, centred.
+
+    Args:
+        has_measurement: True if the chart shows the live measurement.
+        has_forecast: False for a city without an ML model.
+    """
     with st.container(key="forecast_legend", horizontal=True, horizontal_alignment="center"):
         for item in legend_items(has_measurement, has_forecast):
             st.caption(item, width="content")

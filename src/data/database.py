@@ -1,5 +1,7 @@
 """SQLite storage for logged garage occupancy.
 
+AI use: TODO(team): describe AI use.
+
 Timestamps are stored as UTC ISO 8601 strings (``2026-11-20T12:41:21Z``), so
 they sort and compare correctly as text. ``(garage_id, timestamp)`` is the
 primary key: inserting a measurement twice (e.g. when the downloaded history
@@ -34,14 +36,25 @@ CREATE TABLE IF NOT EXISTS dataset_info (
 
 
 def get_connection(db_path: Path = DB_PATH) -> sqlite3.Connection:
-    """Open a connection to the SQLite database (creates the folder if needed)."""
+    """Open a connection to the SQLite database (creates the folder if needed).
+
+    Args:
+        db_path: The database file; default ``config.DB_PATH``.
+
+    Returns:
+        An open connection. The caller must close it.
+    """
     db_path = Path(db_path)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     return sqlite3.connect(db_path)
 
 
 def init_db(db_path: Path = DB_PATH) -> None:
-    """Create the tables if they do not exist yet (safe to call repeatedly)."""
+    """Create the tables if they do not exist yet (safe to call repeatedly).
+
+    Args:
+        db_path: The database file; default ``config.DB_PATH``.
+    """
     conn = get_connection(db_path)
     try:
         conn.executescript(SCHEMA)
@@ -57,6 +70,7 @@ def insert_records(records, db_path: Path = DB_PATH) -> int:
         records: A list of dicts with at least ``timestamp`` (datetime or ISO
             string), ``garage_id``, ``free_spots`` and optionally ``capacity``,
             e.g. the output of ``parking_api.fetch_occupancy()``. Extra keys are ignored.
+        db_path: The database file; default ``config.DB_PATH``.
 
     Returns:
         Number of newly inserted rows.
@@ -94,6 +108,7 @@ def load_history(garage_id: str | None = None, since=None, db_path: Path = DB_PA
         garage_id: Only this garage (default: all).
         since: Only measurements at or after this time (datetime or ISO string).
             Datetimes without time zone are treated as UTC.
+        db_path: The database file; default ``config.DB_PATH``.
 
     Returns:
         DataFrame with columns ``timestamp`` (datetime64, UTC), ``garage_id``,
@@ -126,7 +141,12 @@ def load_history(garage_id: str | None = None, since=None, db_path: Path = DB_PA
 
 
 def set_dataset_info(info: dict, db_path: Path = DB_PATH) -> None:
-    """Store metadata about the dataset (e.g. ``{"synthetic": "true"}``)."""
+    """Store metadata about the dataset (e.g. ``{"synthetic": "true"}``).
+
+    Args:
+        info: Key -> value; values are stored as text. Existing keys are overwritten.
+        db_path: The database file; default ``config.DB_PATH``.
+    """
     rows = []
     for key, value in info.items():
         rows.append((key, str(value)))
@@ -140,7 +160,14 @@ def set_dataset_info(info: dict, db_path: Path = DB_PATH) -> None:
 
 
 def get_dataset_info(db_path: Path = DB_PATH) -> dict:
-    """Return the dataset metadata (empty dict if none or the DB does not exist)."""
+    """Read the dataset metadata.
+
+    Args:
+        db_path: The database file; default ``config.DB_PATH``.
+
+    Returns:
+        Key -> value (both text); an empty dict if there is none or the file does not exist.
+    """
     if not Path(db_path).exists():
         return {}
     init_db(db_path)
@@ -156,12 +183,26 @@ def get_dataset_info(db_path: Path = DB_PATH) -> dict:
 
 
 def is_synthetic(db_path: Path = DB_PATH) -> bool:
-    """True if the database was filled by the synthetic data generator."""
+    """Check whether the database was filled by the synthetic data generator.
+
+    Args:
+        db_path: The database file; default ``config.DB_PATH``.
+
+    Returns:
+        True for synthetic development data, False for real data or a missing file.
+    """
     return get_dataset_info(db_path).get("synthetic") == "true"
 
 
 def to_utc_iso(value) -> str:
-    """Turn a datetime or ISO string into ``YYYY-MM-DDTHH:MM:SSZ`` (UTC)."""
+    """Turn a datetime or ISO string into ``YYYY-MM-DDTHH:MM:SSZ`` (UTC).
+
+    Args:
+        value: A datetime or an ISO 8601 string; without time zone it counts as UTC.
+
+    Returns:
+        The time as UTC text, e.g. "2026-11-20T12:41:21Z".
+    """
     if isinstance(value, str):
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))  # "Z" means UTC
     else:

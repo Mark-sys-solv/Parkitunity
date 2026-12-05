@@ -1,6 +1,6 @@
 """Zurich: the existing ParkenDD integration (``src/data/parking_api.py``), as a standard table.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Nothing new is downloaded here: ``parking_api.fetch_occupancy`` already reads
 ParkenDD, which mirrors the official feed of PLS Parkleitsystem Zürich AG
@@ -32,7 +32,11 @@ SOURCE = CitySource(
 
 
 def fetch() -> pd.DataFrame:
-    """Current occupancy of the Zurich garages as a standard table (empty if ParkenDD is down)."""
+    """Current occupancy of the Zurich garages.
+
+    Returns:
+        The standard table (``base.COLUMNS``); empty if ParkenDD is down.
+    """
     return normalize(parse(parking_api.fetch_occupancy(retries=1)), SOURCE)
 
 
@@ -41,6 +45,12 @@ def parse(records: list[dict]) -> list[dict]:
 
     ``fetch_occupancy`` already skips lots without data, sets closed lots to
     0 free spaces and cuts free spaces to the capacity.
+
+    Args:
+        records: Output of ``parking_api.fetch_occupancy``.
+
+    Returns:
+        One dict per garage with standard keys, ready for ``normalize``.
     """
     rows = []
     for record in records:

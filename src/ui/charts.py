@@ -1,8 +1,10 @@
 """Bar chart car vs. public transport (``st.vega_lite_chart``).
 
+AI use: TODO(team): describe AI use.
+
 ``mode_chart_data`` prepares a small pandas table (easy to test),
-``render_mode_comparison`` shows it. Only the travel time is compared: the
-public transport price is not shown (it is only a rough estimate).
+``render_mode_comparison`` shows it. Only the travel time is compared: the app
+has no reliable public transport ticket prices.
 """
 
 import numpy as np
@@ -17,9 +19,15 @@ CHART_HEIGHT_PX = 110  # two horizontal bars
 
 
 def mode_chart_data(comparison: ModeComparison) -> pd.DataFrame:
-    """One row per mode: ``option`` (its name) and ``minutes`` (total time, one way).
+    """Table for the chart: one row per mode.
 
     Unavailable options (no garage / no connection) get NaN, so no bar is drawn.
+
+    Args:
+        comparison: Output of ``compare_modes``.
+
+    Returns:
+        DataFrame with ``option`` (name of the mode) and ``minutes`` (total time, one way).
     """
     options = []
     minutes = []
@@ -33,7 +41,14 @@ def mode_chart_data(comparison: ModeComparison) -> pd.DataFrame:
 
 
 def comparison_text(comparison: ModeComparison) -> str:
-    """The exact numbers below the chart, e.g. "**Auto:** 16 min · CHF 12.40 | **ÖV:** 22 min"."""
+    """The exact numbers below the chart, e.g. "**Auto:** 16 min · CHF 12.40 | **ÖV:** 22 min".
+
+    Args:
+        comparison: Output of ``compare_modes``.
+
+    Returns:
+        One line of Markdown.
+    """
     car = comparison["car"]
     transit = comparison["transit"]
     if car["available"]:
@@ -51,6 +66,9 @@ def render_mode_comparison(comparison: ModeComparison) -> None:
     """A horizontal bar chart of the travel times plus the exact numbers as text.
 
     Not ``st.bar_chart``: with ``st.vega_lite_chart`` we can choose the axis titles and the tooltip.
+
+    Args:
+        comparison: Output of ``compare_modes``.
     """
     spec = {
         # Thin bars with rounded ends; "size" is the thickness of a bar in pixels.

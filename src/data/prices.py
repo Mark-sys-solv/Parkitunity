@@ -1,6 +1,6 @@
 """Hourly parking prices of the garages, read from ``data/garage_prices.csv``.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 None of the live data sources (ParkenDD, the city APIs) has prices. The prices in the
 CSV were copied by hand from the official websites of the parking guidance systems of
@@ -18,12 +18,16 @@ from src import config
 
 # Garage id -> price of the first hour in CHF. Filled the first time it is needed.
 _PRICES: dict[str, float] = {}
-# City key -> True if at least one garage of the city has a price.
+# Keys of the cities with at least one priced garage, e.g. {"zurich", "basel"}.
 _CITIES_WITH_PRICES: set[str] = set()
 
 
 def load_prices() -> dict[str, float]:
-    """All known prices: garage id -> CHF for the first hour (rows without a price are left out)."""
+    """All known prices, read from the CSV file the first time and then remembered.
+
+    Returns:
+        Garage id -> CHF for the first hour (rows without a price are left out).
+    """
     if _PRICES:
         return _PRICES
     with open(config.GARAGE_PRICES_FILE, encoding="utf-8") as file:
@@ -36,11 +40,25 @@ def load_prices() -> dict[str, float]:
 
 
 def hourly_rate(garage_id: str) -> float | None:
-    """Price of the first hour in CHF, or ``None`` if the garage has no known price."""
+    """Price of the first hour of one garage.
+
+    Args:
+        garage_id: Id of the garage, e.g. "zuerichparkhausurania".
+
+    Returns:
+        The price in CHF, or ``None`` if the garage has no known price.
+    """
     return load_prices().get(garage_id)
 
 
 def city_has_prices(city: str) -> bool:
-    """True if prices are known for (some) garages of this city, e.g. "zurich"."""
+    """Check whether prices are known for (some) garages of a city.
+
+    Args:
+        city: City key, e.g. "zurich".
+
+    Returns:
+        True if at least one garage of the city has a price.
+    """
     load_prices()
     return city in _CITIES_WITH_PRICES

@@ -34,7 +34,7 @@ def test_accepts_location_and_tuple() -> None:
     )
 
 
-# --- OpenRouteService (AI citation: tests written with an AI coding assistant on 2026-12-02) ---
+# --- OpenRouteService (AI citation: tests written with Claude Opus 5.5 on 2026-12-02) ---
 
 @pytest.fixture
 def fake_ors(monkeypatch: pytest.MonkeyPatch) -> list[dict]:

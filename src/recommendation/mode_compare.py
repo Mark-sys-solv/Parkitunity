@@ -1,5 +1,6 @@
-# AI citation: this file was written with Claude (Anthropic).
 """Compare driving + parking with public transport for one trip.
+
+AI use: written with Claude (Anthropic).
 
 - Car: rank 1 of the ranking; time = drive + walk,
   costs = 2 x drive_km x costs per km + hourly rate x length of stay.
@@ -23,7 +24,17 @@ NO_TRANSIT = {"available": False, "total_min": None, "wait_min": None, "transfer
 
 
 def car_option(best: dict | None, parking_hours: float) -> CarOption:
-    """Time and costs for driving to the garage ``best`` (a row of the ranking as dict)."""
+    """Time and costs for driving to the recommended garage.
+
+    Args:
+        best: Rank 1 of the ranking as dict, or None if there is no garage.
+        parking_hours: Length of stay in hours.
+
+    Returns:
+        The car option: travel time one way (drive + walk) and costs there and
+        back (km costs + parking fee). A garage without a known price is counted
+        with ``ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H``.
+    """
     if best is None:
         return {"available": False, "total_min": None, "cost_chf": None, "garage": None}
     rate = best["price_per_hour"]
@@ -39,11 +50,24 @@ def car_option(best: dict | None, parking_hours: float) -> CarOption:
 
 
 def transit_option(origin: Location, destination: Location, departure: datetime) -> TransitOption:
-    """Next connection departing at or after ``departure``; ``NO_TRANSIT`` if the API fails."""
+    """Next public transport connection departing at or after ``departure``.
+
+    Args:
+        origin: Start of the trip.
+        destination: Destination of the trip.
+        departure: Planned departure (timezone-aware).
+
+    Returns:
+        The transit option: waiting + travel time, waiting time and transfers;
+        ``NO_TRANSIT`` if the API fails or finds no connection.
+    """
     connection = transit_api.get_transit_options(origin, destination, departure)
     if connection is None:
         return NO_TRANSIT
+    # The API is asked with the time rounded down to the minute, so a departure can lie a few
+    # seconds before ``departure``: the waiting time is never negative.
     wait = max(0.0, (connection["departure"] - departure).total_seconds() / 60)
+    # From the planned departure to the arrival (waiting included), but never less than the ride itself.
     total = max(connection["duration_min"], (connection["arrival"] - departure).total_seconds() / 60)
     return {
         "available": True,
@@ -54,7 +78,15 @@ def transit_option(origin: Location, destination: Location, departure: datetime)
 
 
 def decide(car: CarOption, transit: TransitOption) -> str | None:
-    """The faster mode: "car", "transit" or ``None`` (same time or missing data)."""
+    """Pick the faster mode.
+
+    Args:
+        car: Output of ``car_option``.
+        transit: Output of ``transit_option``.
+
+    Returns:
+        "car", "transit", or ``None`` if both take the same time or one is missing.
+    """
     if not car["available"] or not transit["available"]:
         return None
     if car["total_min"] < transit["total_min"]:
@@ -71,6 +103,9 @@ def compare_modes(best: dict | None, transit: TransitOption, parking_hours: floa
         best: Rank 1 of the ranking (``parking_score.best_garage``), None = no garage.
         transit: Output of ``transit_option``.
         parking_hours: Length of stay in hours (for the car costs).
+
+    Returns:
+        ``{"car": ..., "transit": ..., "recommendation": "car" | "transit" | None}``.
     """
     car = car_option(best, parking_hours)
     return {"car": car, "transit": transit, "recommendation": decide(car, transit)}
@@ -78,6 +113,9 @@ def compare_modes(best: dict | None, transit: TransitOption, parking_hours: floa
 
 def savings(comparison: ModeComparison) -> dict | None:
     """How much time the recommended mode saves compared to the other one.
+
+    Args:
+        comparison: Output of ``compare_modes``.
 
     Returns:
         ``minutes`` and ``percent`` (time saved / longer travel time),

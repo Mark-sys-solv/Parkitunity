@@ -1,5 +1,7 @@
 """Shared data types that the modules pass to each other.
 
+AI use: TODO(team): describe AI use.
+
 - ``Location`` and ``Garage`` are dataclasses: small classes that only hold
   values. ``@dataclass`` writes the ``__init__`` method for us, so
   ``Location(47.37, 8.54)`` simply stores lat and lon.
@@ -15,7 +17,13 @@ from typing import TypedDict
 
 @dataclass(frozen=True)  # frozen: the values cannot be changed after creation
 class Location:
-    """A geographic point, optionally with a human-readable name."""
+    """A geographic point, optionally with a human-readable name.
+
+    Attributes:
+        lat: Latitude in degrees (WGS84), e.g. 47.37.
+        lon: Longitude in degrees (WGS84), e.g. 8.54.
+        name: Text shown to the user, e.g. the address that was found ("" if none).
+    """
 
     lat: float
     lon: float
@@ -24,7 +32,17 @@ class Location:
 
 @dataclass
 class Garage:
-    """A parking garage and its (last known) occupancy."""
+    """A parking garage and its (last known) occupancy.
+
+    Attributes:
+        id: Stable id of the source, e.g. "zuerichparkhausurania".
+        name: Name as the source writes it.
+        location: Position of the garage.
+        capacity: Total number of spaces.
+        free_spots: Free spaces at ``updated_at`` (None if unknown).
+        hourly_rate_chf: Price of the first hour in CHF (None if unknown).
+        updated_at: Time of the measurement, timezone-aware (None if unknown).
+    """
 
     id: str
     name: str
@@ -36,7 +54,10 @@ class Garage:
 
 
 class CarOption(TypedDict):
-    """Car part of ``compare_modes``. Numbers are ``None`` if ``available`` is False."""
+    """Car part of ``compare_modes``; the keys are explained next to each field.
+
+    All numbers are ``None`` if ``available`` is False.
+    """
 
     available: bool  # False: there is no garage in the ranking
     total_min: int | None  # drive + walk, one way
@@ -45,7 +66,10 @@ class CarOption(TypedDict):
 
 
 class TransitOption(TypedDict):
-    """Public transport part of ``compare_modes``. Numbers are ``None`` if not available."""
+    """Public transport part of ``compare_modes``; the keys are explained next to each field.
+
+    All numbers are ``None`` if ``available`` is False.
+    """
 
     available: bool  # False: API down or no connection found
     total_min: int | None  # waiting for the first departure + travel time, one way
@@ -54,7 +78,7 @@ class TransitOption(TypedDict):
 
 
 class ModeComparison(TypedDict):
-    """Result of ``recommendation.mode_compare.compare_modes``."""
+    """Result of ``recommendation.mode_compare.compare_modes``: both options and the faster one."""
 
     car: CarOption
     transit: TransitOption

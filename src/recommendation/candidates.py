@@ -1,5 +1,10 @@
-# AI citation: this file was written with Claude (Anthropic).
-"""Build the table of all garages that could be used for a trip."""
+"""Build the table of all garages that could be used for a trip.
+
+AI use: written with Claude (Anthropic).
+
+For every garage of the city: drive there, forecast at arrival, walk to the
+destination and price. ``parking_score.rank_garages`` then sorts this table.
+"""
 
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -22,9 +27,12 @@ def build_candidates(start: Location | None, ziel: Location, departure: datetime
                      city: str = config.DEFAULT_CITY) -> pd.DataFrame:
     """One row per garage with everything the ranking needs.
 
+    Every garage gets its own arrival time (departure + its driving time), and
+    the forecast is made for exactly that time.
+
     Args:
         start: Where the trip starts. ``None``: unknown, driving takes 0 minutes.
-        ziel: Where the driver wants to go.
+        ziel: Where the driver wants to go ("Ziel" is German for destination).
         departure: When the trip starts (naive = Zurich time). ``None``: now.
         city: Whose garages, e.g. "basel" (see ``src/data/cities/registry.py``). Default: Zurich.
 

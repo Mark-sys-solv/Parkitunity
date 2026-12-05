@@ -1,305 +1,279 @@
-# 🅿️ Parkitunity
+# Parkitunity 
 
-Group 9.6 – HSG - Computer Science
+**Group 9.6 – HSG, Computer Science (FCS)**
+Team: TODO(team): add the names of all team members.
 
-Parkitunity is a Streamlit app for Zurich that recommends **which parking garage to head for**
-(based on predicted free spots, walking distance and price) and compares whether
-**public transport would be faster**.
+Parkitunity is a Streamlit web app that helps drivers in Swiss cities decide **where to park** and
+**whether to drive at all**. The user enters a start, a destination and a departure time. The app loads
+the live occupancy of every car park in the city and uses a machine learning model to predict how many
+spaces will still be free when the driver arrives at each one. It ranks the car parks by travel time,
+price and expected free spaces, and compares the best car park with the next public transport
+connection. Zurich and Basel have an ML forecast; Geneva, St. Gallen and Winterthur show live occupancy
+only; Bern is "coming soon".
 
-## Setup
+Detailed implementation notes: [docs/technical_notes.md](docs/technical_notes.md).
+
+## 1. Features
+
+- **Choose a city:** Zurich, Basel, Geneva, St. Gallen, Winterthur (live data) and Bern (coming soon).
+- **Plan a trip:** start and destination as an address, a place name or coordinates, or set by clicking
+  the map; date and departure time, or "Leave now".
+- **See the city right now:** free spaces, number of car parks, cheapest car park with free spaces and the
+  occupancy of all spaces.
+- **Get a recommendation:** a map of all car parks, coloured by the free spaces expected at arrival, and the
+  top 3 car parks as cards (free spaces, price, walk and total time).
+- **Set a priority:** Balanced, Fastest, Cheapest or Most spaces. Options: maximum price per hour, length
+  of stay, longest acceptable walk, how many free spaces are "enough", public transport comparison on/off.
+- **Look at the forecast:** a chart of the expected free spaces of one car park for the next 6 hours (up to
+  24 hours for a later arrival), with the live value and the arrival marked.
+- **Compare car and public transport:** travel time of both, car costs, time saved by the faster option and
+  links that open the route in Google Maps.
+- **Table of all car parks** with availability, price, walk and total time.
+- German or English, light or dark mode, and a layout for phones.
+
+## 2. How it works
+
+```
+ live occupancy (city APIs)          history (downloaded once)
+            |                                   |
+            |                        python -m src.ml.train   (offline)
+            v                                   v
+     src/data/  ---------------->  src/ml/predict.py  <------  models/*.pkl
+  (garages, prices)              predict_free(garage, arrival time)
+            |                                   |
+            v                                   v
+  candidates.py: one row per car park: drive, walk, price, free spaces at arrival
+            |
+            v
+  parking_score.py: weighted score of travel time, price and free spaces -> ranking
+            |
+            v
+  mode_compare.py: rank 1 by car  vs.  next public transport connection -> faster option
+            |
+            v
+  app.py + src/ui/: map, cards, forecast chart, comparison
+```
+
+1. **Live data:** every city has an adapter in `src/data/cities/` that downloads the current occupancy
+   and cleans it into one standard table. Hourly prices come from `data/garage_prices.csv`.
+2. **ML forecast:** for every car park the arrival time is the departure plus that car park's driving
+   time. `predict_free` asks the trained models how many spaces will be free at exactly that time.
+3. **Ranking:** travel time (drive + walk), price and expected free spaces are scaled to 0–1 and added up
+   with the weights of the chosen priority. Car parks that are too far to walk or nearly full go to the end.
+4. **Car vs. public transport:** the best car park (drive + walk) is compared with the next connection of
+   transport.opendata.ch (waiting + travel time). Only the travel time decides.
+
+All assumptions (speeds, weights, cost per km, thresholds) are commented constants in
+[src/config.py](src/config.py).
+
+## 3. Setup and run
+
+Requirements: Python 3 and git. Tested on macOS with Python 3.14.3.
+
+**macOS / Linux**
 
 ```bash
-git clone <repo-url> && cd Parkitunity
+git clone https://github.com/Mark-sys-solv/Parkitunity.git
+cd Parkitunity
 python3 -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt     # streamlit, pandas, numpy, requests, scikit-learn, altair, pydeck
-cp .env.example .env               # then set NOMINATIM_CONTACT (see "Data sources")
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env          # then fill in NOMINATIM_CONTACT (see below)
 streamlit run app.py
 ```
-To get the available data we accessed the following two API's
 
-No API keys needed. Parking occupancy ([ParkenDD](https://api.parkendd.de/Zuerich)) and
-transit connections ([transport.opendata.ch](https://transport.opendata.ch)) are live; if the
-parking API is down, the app falls back to built-in dummy garages.
+**Windows (PowerShell)**
 
-### Other commands
-
-```bash
-pip install -r requirements-dev.txt      # once: adds pytest (not needed to run the app)
-pytest                                   # run all tests offline (APIs are mocked)
-RUN_LIVE_TESTS=1 pytest -m live          # additionally check the real APIs
-python -m src.data.download_history     # download historical occupancy (see "Data sources")
-python -m src.ml.train                   # train the occupancy model (see below)
-python -m src.data.download_basel        # the same for Basel (one request, ~10 s) ...
-python -m src.ml.train --city basel      # ... and its own model
+```powershell
+git clone https://github.com/Mark-sys-solv/Parkitunity.git
+cd Parkitunity
+py -m venv .venv
+.venv\Scripts\Activate.ps1    # in cmd.exe: .venv\Scripts\activate.bat
+pip install -r requirements.txt
+copy .env.example .env
+streamlit run app.py
 ```
 
-## App (UI)
+TODO(team): the Windows commands are the standard equivalents but have not been tested.
 
-```
-Top:      navigation bar (sticky: logo, city switch, links Map / Forecast / About, light / dark switch (sun or
-          moon), language switch DE | EN; English is the default) ·
-          city hero: photo of the chosen city with a dark shade, city name, slogan ("Select your city. Enter
-          your destination." · "Let intelligence find your parking spot." · No circling. No stress. Less CO₂.) ·
-          search bar floating over the bottom of the hero: from · to (addresses, found via Nominatim, or
-          coordinates) · date · departure time · "Find parking" (a form: the trip is recalculated when it is
-          pressed) · "Leave now" · "Options" popover: max. price/h, parking time, max. walk, enough free
-          spaces, public transport toggle
-Overview: "<city> right now": four cards from the live data – free spaces, number of car parks, cheapest
-          car park with free spaces, occupancy of all spaces (with a bar)
-Results:  map (st.pydeck_chart, 60 %) – light or dark map like the page, garages coloured by predicted
-          availability (before a destination is entered: by the free spaces right now), tooltip with free
-          spaces and price, recommendation = bigger dot, selected garage = blue ring, start = ring,
-          destination = target (white on the dark map, black on the light one); start or
-          destination can be set by clicking the map
-          next to it (40 %): priority (Balanced / Fastest / Cheapest / Most spaces) · top 3 garages as
-          cards (free spaces at arrival of all spaces with a bar, availability, price, walk and total time,
-          "Details" selects the garage) · one sentence on whether car or public transport is faster
-Details:  tabs: forecast for the selected garage (next 6 h, with the arrival) · car and public transport side by
-          side with time savings, buttons to Google Maps and bars · table of all garages
-Footer:   logo, what the app does and the data sources (occupancy source of the chosen city)
-```
+The app opens at http://localhost:8501. No API key is needed. The trained models (`models/*.pkl`) are in
+git. The history database (`data/parkitunity.db`, about 350 MB) is not: without it the app still shows
+live data and ML forecasts, but the forecast between and after the model horizons is simpler (see
+[technical notes, section 8](docs/technical_notes.md#8-how-predict_free-combines-the-models)). To build
+it, run the downloads in section 6.
 
-The page is built only from Streamlit elements (st.markdown, st.caption, st.badge, st.progress, ...);
-containers with a `key` get the CSS class `st-key-<key>`, and `src/ui/styles.py` styles them by it.
-The only HTML snippet left is the light / dark switch: the theme can only be chosen when the page
-loads, and every Streamlit link would open the new address in another tab.
+**Settings in `.env`** (all optional):
 
-**Design** (redesign on 2026-12-03): a calm, premium dark identity – page `#080D18`, cards `#111A2B`, electric
-blue accent `#287BFF`, text `#F5F7FF` / `#8B9BB4`, green `#22C58B` for free spaces – with a matching light
-palette. Big numbers, generous spacing, thin borders, round corners, and only short animations (cards slide
-in, the hero photo fades in when the city changes; nothing moves if the device asks for reduced motion).
-
-**Cities**: the city switch in the navigation bar offers Zurich, Basel, Bern, Geneva, St. Gallen and
-Winterthur (`src/ui/cities.py`). The switch shows each city's own name (Zürich, Genève, …) in both
-languages, because Streamlit remembers the chosen option by its text. Which of them have live data comes from the data layer
-(`src/data/cities/registry.py`, see `docs/swiss_parking_sources.md`): all but Bern, whose operator shares
-its data only on request – Bern shows its photo and a "coming soon" card. Choosing a city fills the search
-with an example trip in that city; addresses and map clicks then use that city's area. **Zurich and Basel
-have an ML model** (see "Occupancy forecast"); Geneva, St. Gallen and Winterthur publish no history to learn
-from, so their numbers are the current occupancy, and the page says so wherever a number could be taken for a
-forecast: the hero ("There is no ML forecast here yet"), a note above the cards and "free now" on them, the
-forecast tab and its legend, the map info, the table column "Free now (no ML)" and the footer. Which city has
-a model is checked on the model file itself (`cities.has_forecast` → `predict.has_model`): a city whose model
-file is missing or cannot be loaded is labelled the same way. Zurich, Basel and St. Gallen have real hourly prices; Winterthur and Geneva
-show "–" (see "Hourly prices" below).
-
-**City photos**: `static/cities/<city>.jpg`, one per city, from Wikimedia Commons under Creative Commons
-licences. Author and licence are shown on each photo and listed with the source links in
-`static/cities/SOURCES.md`. If a photo file is missing, the hero shows a plain dark blue background instead.
-
-The logo is in the folder `static/`: `logo-light-mode.png` (navy letters, for the white page),
-`logo-dark-mode.png` (the same logo with light letters, for the dark page) and `icon.png` (the "P" alone, shown
-in the browser tab). `header.logo_html()` picks the file that suits the theme. Streamlit serves this folder at
-`app/static/…` because `.streamlit/config.toml` sets `[server] enableStaticServing = true`.
-
-The look is set in two places: `.streamlit/config.toml` (Streamlit theme: a dark and a light palette in
-`[theme.dark]` and `[theme.light]`, Inter font, radii) and `src/ui/styles.py` (the few CSS rules the theme
-cannot do). The colours are listed once more in `src/ui/theme.py` (`DARK` and `LIGHT`) for the CSS, the map
-and the charts; change a colour in both files (a test checks that they match).
-
-Light or dark: without a choice the page follows the setting of the device. The sun / moon button reloads
-the page with `?embed_options=light_theme` (or `dark_theme`), a URL parameter Streamlit reads itself; the
-language, the city and the two addresses go along in the address, so the search stays filled in. Python learns the
-shown theme from `st.context.theme.type`.
-
-Phones (made with the iPhone in mind): below 640 px Streamlit stacks the columns; `styles.py` then hides the nav
-links, puts the city switch on its own line, shows the overview cards two by two, keeps date and time on one
-line, and makes the map 320 px high, so that you can still scroll past it.
-On touch screens (`@media (pointer: coarse)`) text fields use 16 px letters, so Safari does not zoom in when
-you tap one, and every button is at least 44 px high. Hover effects are for a mouse only (`@media (hover:
-hover)`), so a tapped card does not stay highlighted.
-
-| File | Content |
+| Variable | Meaning |
 |---|---|
-| `app.py` | Layout only |
-| `src/ui/language.py` | Language switch; every text is written as `tr("German", "English")`; English is the default (`DEFAULT_LANGUAGE`) |
-| `static/` | Logo (light and dark version), browser tab icon, and `cities/` with one photo per city (sources: `cities/SOURCES.md`) |
-| `src/ui/cities.py` | City switch, which cities have live data or a forecast, example trips, photo credits |
-| `src/ui/overview.py` | The four overview cards of the city and the "coming soon" card |
-| `src/ui/footer.py` | Footer with the data sources |
-| `src/ui/backend.py` | All backend calls, cached with `st.cache_data` |
-| `src/ui/theme.py`, `styles.py` | Colours and CSS |
-| `src/ui/header.py`, `search.py`, `priority.py`, `garage_cards.py`, `map_view.py`, `forecast.py`, `mode_cards.py`, `charts.py` | UI components (`st.form`, `st.segmented_control`, `st.pydeck_chart`, `st.altair_chart`, `st.vega_lite_chart`; pydeck and Altair come with Streamlit) |
+| `NOMINATIM_CONTACT` | E-mail or project URL, sent to the address search as its usage policy asks. Please fill in. |
+| `ROUTING_API_KEY` | OpenRouteService key for real driving times. Without it, driving times are estimated. |
+| `PARKITUNITY_USE_DUMMY_DATA` | `true` = skip the live Zurich data and use five built-in example car parks. Default `false` (example car parks only if the API fails). |
+| `PARKITUNITY_DB_PATH` | Path of the SQLite database. Default `data/parkitunity.db`. |
 
-**Hourly prices**: none of the live sources has prices. `data/garage_prices.csv` holds the price of the
-first hour on a weekday during the day for 63 garages in Zurich, Basel and St. Gallen. They were copied by
-hand from the official websites of the parking guidance systems on 3 Dec 2026 (`PRICES_CHECKED_ON` in
-`src/config.py`); every row names its source page. `src/data/prices.py` reads the file. Garages without a
-price (Winterthur, Geneva and four others) are ranked with `ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H`. Many garages
-get more expensive after the first hour, so long stays come out a bit too cheap. Prices change: check the
-websites again from time to time and update the CSV and the date.
+**Optional OpenRouteService key:** create a free account on https://openrouteservice.org, copy the key
+from the dashboard into `.env` as `ROUTING_API_KEY=...` and restart the app. The free plan allows 40
+requests per minute and 500 per day; one request covers all car parks of a trip.
 
-## Recommendation logic
-
-The time a user enters is the **departure time**. `build_candidates` makes one row per garage:
-
-```
-arrival_time    = departure + drive_min                        (different for every garage)
-free_at_arrival = predict_free(garage, arrival_time)
-walk_min        = straight line x 1.3 at 4.5 km/h, rounded up
-```
-
-`rank_garages` scales travel time (drive + walk), price per hour and free spots to 0–1 (min-max) and
-adds them up with the weights of the chosen priority ("Was ist dir wichtig?": fastest, cheapest,
-most_spots, balanced). Two sliders: garages further than the longest acceptable walk (default 20 min) come
-near the end, and more than "enough" free spots (default 200) do not improve the score. Garages with fewer than 10 expected free spots come last. The 0–1 scale only uses
-suitable garages (close enough, enough spots). Garages above the
-price limit are not ranked and only shown in grey.
-
-`compare_modes` compares rank 1 of this ranking with the next public transport connection:
-
-```
-car:     time = drive + walk             costs = 2 x km x cost per km + price per hour x length of stay
-transit: time = waiting + travel time    (no price: reliable ticket prices depend on zones, Halbtax, GA, …)
-```
-
-Only the travel time decides: the faster option is recommended. With the same time or without transit
-data nothing is recommended. **All assumptions** (speeds, weights, cost per km, …) are commented
-constants in [src/config.py](src/config.py) under "Recommendation: assumptions".
-
-## Occupancy forecast (ML)
-
-The model answers: **how many spaces will be free in this garage in 1 hour?** (regression, target
-`free_in_1h`). The table has one row per garage per 15 minutes; features are `free`, `hour`, `weekday`,
-`garage_id` and `capacity` (optional: public holidays). Results: [docs/zurich/model_report.md](docs/zurich/model_report.md).
-
-The model is trained on **historical data only** (see "Data sources"): download it once, then train.
+## 4. Running the tests
 
 ```bash
-python -m src.data.download_history             # -> history.csv + data/parkitunity.db (several hours)
-python -m src.ml.train                          # train on the real history (data/parkitunity.db)
-python -m src.ml.train --holiday                # also use public holidays as a feature
+pip install -r requirements-dev.txt     # adds pytest
+pytest                                  # 288 tests; the APIs are replaced by recorded answers
+RUN_LIVE_TESTS=1 pytest -m live         # also call the real APIs (7 tests, needs internet)
 ```
 
-**Basel** has its own model, trained the same way on Basel's history (one value per garage per hour,
-Open Data Basel-Stadt). Results: [docs/basel/model_report.md](docs/basel/model_report.md) – on the test
-weeks the model is off by 8.9 spaces at 1 hour, the baseline "same as now" by 19.2.
+Without `RUN_LIVE_TESTS=1` the 7 live tests are skipped, so a normal run ends with
+"281 passed, 7 skipped".
 
-```bash
-python -m src.data.download_basel               # -> history_basel.csv + data/parkitunity.db (~10 s)
-python -m src.ml.train --city basel             # -> models/model_basel.pkl + docs/basel/ (~30 s)
-```
+## 5. Data sources and licences Mark 
 
-All cities share one database; `--city` takes only the garages of that city (their ids start with
-`zuerich` or `basel`, `ML_CITY_ID_PREFIXES` in `src/config.py`). In the app, every garage uses the model
-that knows it. Geneva, St. Gallen and Winterthur have no model: none of them publishes a history (see
-`docs/swiss_parking_sources.md`).
+The app combines several external sources:
 
-For quick experiments without downloading, there is **synthetic development data**
-(clearly marked, stored in a separate file, never real results):
+| Data | Source | Licence / terms | Used for |
+|---|---|---|---|
+| Occupancy Zurich (live and history since March 2021) | [ParkenDD API](https://api.parkendd.de/Zuerich), a mirror of the PLS Zürich feed ([Open Data Zürich](https://data.stadt-zuerich.ch/dataset/parkleitsystem)) | CC0 (PLS Parkleitsystem Zürich AG) | Live data, training the Zurich model |
+| Occupancy Basel (live) | [Open Data Basel-Stadt, dataset 100088](https://data.bs.ch/explore/dataset/100088/) | CC BY 4.0 | Live data |
+| Occupancy Basel (hourly history since 2019) | [Open Data Basel-Stadt, dataset 100014](https://data.bs.ch/explore/dataset/100014/) | CC BY 4.0 | Training the Basel model |
+| Occupancy St. Gallen (live) | Open Data St.Gallen (PLS Parkleitsystem St.Gallen AG) | CC BY-NC 4.0 (no commercial use) | Live data |
+| Occupancy Winterthur (live) | WFS of the city of Winterthur | opendata.swiss terms: open use | Live data |
+| Occupancy Geneva (live) | ArcGIS service of SITG / État de Genève | Not stated by the service; SITG calls it open data (to be confirmed) | Live data |
+| Hourly prices | Websites of the parking guidance systems of Zurich, Basel and St. Gallen, copied by hand on 3 Dec 2026 | Each row of `data/garage_prices.csv` names its page | Ranking and car costs |
+| Public transport | [transport.opendata.ch](https://transport.opendata.ch) | Free, no key (terms on the website) | Car vs. public transport |
+| Driving times (optional) | [OpenRouteService](https://openrouteservice.org) matrix API | Free plan with API key; map data © OpenStreetMap contributors | Real driving times |
+| Address search | [Nominatim](https://nominatim.openstreetmap.org) | © OpenStreetMap contributors (ODbL); [usage policy](https://operations.osmfoundation.org/policies/nominatim/) followed: own User-Agent, max. 1 request/s, results cached | Start and destination → coordinates |
+| Navigation | [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) | Links only, no API key | "Open car route" / "Open public transport route" |
+| City photos | Wikimedia Commons | CC BY / CC BY-SA, author on each photo ([static/cities/SOURCES.md](static/cities/SOURCES.md)) | Header photo of each city |
 
-```bash
-python notebooks/generate_synthetic_data.py     # -> data/synthetic.db (8 weeks, real garage ids)
-python -m src.ml.train --db data/synthetic.db   # -> models/model.pkl + docs/
-PARKITUNITY_DB_PATH=data/synthetic.db streamlit run app.py   # app shows a "synthetic" warning
-```
+Bern has no data source: its operator shares the data only on request. How each source was checked:
+[docs/swiss_parking_sources.md](docs/swiss_parking_sources.md).
 
-The data is split **by time** (train = oldest, validation = 2 weeks, test = newest 2 weeks; never
-shuffled). Five kinds of scikit-learn regressors are compared on the validation set by MAE; only the
-best one is tested, once, next to the baseline "same as now". The tested model is saved with `joblib`
-to `models/` (training takes about 1 min), the report to `docs/`. `joblib` is installed
-together with scikit-learn. The trained files are in git, so every user gets the forecast without
-training. They only load reliably with the scikit-learn version pinned in `requirements.txt`: after
-retraining with another version, update the pin and commit the new files.
+## 6. ML model Loic 
 
-**Later arrivals:** `train.py` also trains one extra model each for 2, 3, 4 and 6 hours ahead
-(`LONG_HORIZONS_MIN` in `src/config.py`), chosen and tested the same way (training then takes a few
-minutes; `--long-horizons` without a value trains only the 1-hour model). `predict_free` uses the
-1-hour model up to 1 hour (line from the live value), blends between two models after that (at 90 min
-the 1-hour and the 2-hour model count half each) and uses the "typical week" after the last model;
-see the docstring of `src/ml/predict.py`. Measured on the full 12 months of data (validation
-period), the app with the extra models is off by 13.0 / 15.6 / 17.4 / 19.3 spaces at 2 / 3 / 4 / 6
-hours, instead of 15.1 / 18.9 / 20.1 / 21.1 with the 1-hour model + typical week alone.
+**What it predicts:** the number of free spaces in one car park **1 hour ahead** (regression, target
+`free_in_1h`). Extra models predict 2, 3, 4 and 6 hours ahead; the app combines them into a value for any
+arrival time (see [technical notes, section 8](docs/technical_notes.md#8-how-predict_free-combines-the-models)).
+Zurich and Basel each have their own model; the other cities have no history to learn from.
 
-## Data sources
+**Data and features:** one row per car park per 15 minutes, built from the downloaded history only (no
+live collection). Features: free spaces now, hour of day, weekday, car park (as a number) and capacity.
+Public holidays are an optional sixth feature (`--holiday`, not used in the saved models).
 
-| Data | Source | Used for |
+**Time-based split:** the data is split by time, never shuffled: the oldest part is for training, the
+2 weeks after it for validation, the newest 2 weeks for the test. Rows 15 minutes apart are nearly the
+same, so a random split would put almost the same row in training and test and make the model look
+better than it is. Around each border, the rows whose answer (1 hour later) lies in the next part are
+left out.
+
+**Model choice:** k-nearest neighbours (k-NN) with k = 3, 5, 10, 20 and 50, each with a `RobustScaler`
+(k-NN compares distances, so all features need the same scale). The best k on the validation set is
+tested **once** on the test set, next to the baseline "in 1 hour it will be the same as now". MAE = mean
+absolute error in parking spaces (lower is better).
+
+| | Zurich | Basel |
 |---|---|---|
-| Historical occupancy (every ~5 min since March 2021) | [ParkenDD API](https://api.parkendd.de/Zuerich), documented by [Open Data Zürich](https://opendatazurich.github.io/parkendd-api) – data from PLS Parkleitsystem Zürich AG (CC-0) | **Training the model** |
-| Current occupancy | same API, `/Zuerich` | Input for the forecast in the app |
-| Historical occupancy Basel (hourly since 2019) | [Open Data Basel-Stadt, dataset 100014](https://data.bs.ch/explore/dataset/100014/) (CC BY 4.0) | **Training the Basel model** |
-| Public transport | [transport.opendata.ch](https://transport.opendata.ch) | Car vs. public transport |
-| Driving times (optional) | [OpenRouteService](https://openrouteservice.org) – free API key in `.env` as `ROUTING_API_KEY` | Real driving times on the road network; without a key the app estimates them |
-| Address search | [Nominatim](https://nominatim.openstreetmap.org) – © OpenStreetMap contributors (ODbL) | Start point and destination → coordinates |
-| Navigation | [Google Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) (link only, no API key) | "Autoroute öffnen" / "ÖV-Route öffnen" |
+| Data | ParkenDD, 37 car parks, measurement every ~5 min | Basel-Stadt 100014, 15 car parks, hourly |
+| Train | 2025-11-22 to 2026-10-25 (833,064 rows) | 2025-12-03 to 2026-11-04 (113,266 rows) |
+| Validation | 2026-10-25 to 2026-11-08 (49,580 rows) | 2026-11-04 to 2026-11-18 (4,051 rows) |
+| Test | 2026-11-08 to 2026-11-22 (46,309 rows) | 2026-11-19 to 2026-12-02 (4,134 rows) |
+| Best model (validation MAE) | k-NN, k = 10 (7.54) | k-NN, k = 3 (9.80) |
+| **Test MAE, 1 hour ahead** | **6.93** | **8.79** |
+| Baseline "same as now", test | 9.98 | 19.24 |
 
-**Address search (Nominatim):** we follow the
-[Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) – our own
-User-Agent with project name and contact, at most 1 request per second, results cached for a week,
-search limited to Switzerland (Zurich preferred), attribution in the app footer. Put a contact
-(e-mail or project URL) into `.env` as `NOMINATIM_CONTACT`; see `src/data/geocoding.py`.
+Test MAE for later arrivals (one extra model per horizon, chosen and tested the same way):
 
-The forecast model is trained **only on historical data** – there is no ongoing data collection.
-`python -m src.data.download_history` fetches the history of all Zurich garages (default: last
-12 months; `--start` / `--end` to change) and writes:
+| Hours ahead | Zurich model | Zurich baseline | Basel model | Basel baseline |
+|---:|---:|---:|---:|---:|
+| 1 | 6.93 | 9.98 | 8.79 | 19.24 |
+| 2 | 9.94 | 18.41 | 13.18 | 36.35 |
+| 3 | 11.94 | 25.95 | 16.20 | 52.23 |
+| 4 | 13.27 | 32.54 | 18.53 | 67.51 |
+| 6 | 14.73 | 43.94 | 21.75 | 95.80 |
 
-- the history into `data/parkitunity.db`, which training and the app read
-- the same as CSV files (created by the script, git-ignored, not needed afterwards):
-  `data/processed/history.csv` (`timestamp`, `garage_id`, `garage_name`, `free`, `total`, ~150 MB)
-  and `data/garages.csv` (`id`, `name`, `lat`, `lon`, `total`)
+The model beats the baseline at every horizon, and the gap grows with the time ahead. The most
+important feature is the current number of free spaces, followed by capacity, hour of day, car park and
+weekday (permutation importance). Full reports with all models and charts:
+[docs/zurich/model_report.md](docs/zurich/model_report.md) and
+[docs/basel/model_report.md](docs/basel/model_report.md).
 
-Good to know about the API: at most 7 days per request and ~10 s per request, so 12 months for
-all garages take **several hours**. That is why every finished garage is saved right away in
-`data/raw/history_<garage_id>.csv`. If the download stops, just start it again: garages that
-already have a file are skipped, and at the end all files are merged into `history.csv`.
-To download a different period, delete `data/raw/history_*.csv` first.
-There is no data from 18 July to 18 October 2026.
-Run the download again now and then, so that the app's "typical week" stays up to date.
+**Retraining:**
 
-`python -m src.data.download_basel` fetches the Basel history in **one request** (the portal's CSV export
-has no row limit; default: last 12 months, `--start` / `--end` to change) into the same database and
-`data/processed/history_basel.csv`. It cuts free spaces above the capacity to the capacity (as the live
-data does) and leaves out values that stay exactly the same for more than 3 days (stuck sensor or closed
-garage: "Post Basel" shows 77 free all year, Rebgasse showed 0 free for 75 days in summer 2026). Because the
-history is hourly, the app's "typical week" draws a straight line between two full hours for Basel.
-
-## Project structure
-
-```
-app.py                  Streamlit entry point (UI composition only)
-src/config.py           Paths, API URLs, constants
-src/models.py           Shared data types (Garage, Location, ModeComparison, …)
-src/data/               External APIs, SQLite database, history download
-src/ml/                 Features, training, prediction
-src/recommendation/     Garage ranking, car vs. transit comparison
-src/ui/                 Navigation, search bar, map, cards, charts
-models/                 Trained model files (model.pkl, model_basel.pkl, in git)
-data/                   SQLite database parkitunity.db (not in git)
-notebooks/              Generator for synthetic test data
-tests/                  Tests
-docs/                   Documentation, reports
+```bash
+python -m src.data.download_history     # Zurich history -> data/parkitunity.db (several hours)
+python -m src.ml.train                  # -> models/model.pkl + docs/zurich/
+python -m src.data.download_basel       # Basel history (one request, ~10 s)
+python -m src.ml.train --city basel     # -> models/model_basel.pkl + docs/basel/
 ```
 
-## Key interfaces
+The model files only load reliably with the scikit-learn version pinned in `requirements.txt` (1.9.1).
+More options (synthetic development data, download details): [technical notes, section 9](docs/technical_notes.md#9-retraining-and-downloading-the-history).
 
-| Function | Module | Returns |
-|---|---|---|
-| `predict_free(garage_id, timestamps) -> array` | `src/ml/predict.py` | Predicted free spots, the only source of forecasts (line from now to the 1-h model, blend of the 2/3/4/6-h models after that, typical week beyond) |
-| `forecast_curve(garage_id) -> DataFrame` | `src/ml/predict.py` | `timestamp`, `free_pred` for the next 6 h in 15-min steps (via `predict_free`) |
-| `build_table(history) -> DataFrame` | `src/ml/features.py` | One row per garage per 15 min, with target `free_in_1h` |
-| `add_features(table, garages) -> DataFrame` | `src/ml/features.py` | Adds the features (shared by training and prediction) |
-| `compare_modes(best, transit, parking_hours) -> dict` | `src/recommendation/mode_compare.py` | `{"car": {...}, "transit": {...}, "recommendation": "car" \| "transit" \| None}` (fields: `src/models.py`) |
-| `build_candidates(start, ziel, departure=None) -> DataFrame` | `src/recommendation/candidates.py` | One row per garage: live data, travel times, price, forecast at arrival |
-| `rank_garages(candidates, priority) -> DataFrame` | `src/recommendation/parking_score.py` | Same rows sorted, with `score` and `rank` |
-| `fetch_occupancy() -> list[dict]` | `src/data/parking_api.py` | Raw occupancy per garage: `garage_id`, `name`, `free_spots`, `capacity`, `timestamp` (UTC), `lat`, `lon` |
-| `fetch_garages() -> list[Garage]` | `src/data/parking_api.py` | Garages for the app (cached 60 s, dummy fallback) |
-| `get_transit_options(origin, destination, departure_time) -> dict \| None` | `src/data/transit_api.py` | Best ÖV connection: `duration_min`, `transfers`, `departure`, `arrival`, `sections` (cached 5 min) |
-| `get_drives(origin, destinations) -> list[(km, min)]` | `src/data/routing.py` | Drives to many destinations at once (OpenRouteService with a key, otherwise estimated) |
-| `geocode(address) -> (lat, lon) \| None` | `src/data/geocoding.py` | Coordinates of an address in Switzerland (Nominatim, cached, max. 1 request/s) |
-| `load_history(garage_id=None, since=None) -> DataFrame` | `src/data/database.py` | Historical occupancy from SQLite |
+## 7. Project structure
 
-For transit connections, places can be given as an address string, a `(lat, lon)` tuple or a `Location`.
+```
+app.py                    Streamlit entry point: puts the page together
+src/config.py             Paths, API addresses and all assumptions (constants)
+src/models.py             Shared data types (Location, Garage, ModeComparison, ...)
+src/data/                 Live APIs, SQLite database, history downloads, prices, routing, address search
+src/data/cities/          One adapter per city, the normalizer and the registry
+src/ml/                   Feature table, training (k-NN), prediction
+src/recommendation/       Candidates, ranking, car vs. public transport
+src/ui/                   One module per part of the page, plus theme and CSS
+models/                   Trained models: model.pkl (Zurich), model_basel.pkl (Basel)
+data/garage_prices.csv    First-hour prices (the database parkitunity.db is not in git)
+docs/                     Model reports, data sources, technical notes
+static/                   Logo, browser icon, city photos and their sources
+notebooks/                Generator for synthetic development data
+tests/                    pytest tests and recorded API answers (tests/fixtures/)
+.streamlit/config.toml    Streamlit theme (light and dark palette)
+```
 
-Changing one of these signatures? Tell the team and update `tests/test_interfaces.py`.
+## 8. Limitations and known issues
 
-## Responsibilities
+- **No forecast for Geneva, St. Gallen and Winterthur:** they publish no occupancy history, so the app
+  shows the current occupancy there and says so on the page.
+- **Bern is "coming soon":** its operator gives the live data out only on request.
+- **Data gap:** the ParkenDD history has no data from 18 July to 18 October 2026, so the Zurich training
+  period has a three-month hole.
+- **Prices are only the first hour** on a weekday during the day; many car parks get more expensive after
+  that, so long stays come out too cheap. Winterthur, Geneva and four other car parks have no price and are
+  counted with an assumed CHF 5.00 per hour.
+- **Car costs** use a rough placeholder of CHF 0.20 per km for fuel and wear. Public transport has no price
+  at all, so only travel times are compared.
+- **Driving times** are estimated (straight line x 1.4 at 25 km/h) unless an OpenRouteService key is set;
+  neither way includes live traffic.
+- **Live data can be late or stuck:** the ParkenDD mirror lags 10–15 minutes behind the official feed;
+  the Basel car park Rebgasse has reported "0 free" since 2026-10-30 (a stuck sensor), and the model
+  forecasts from that value.
+- **The typical week needs the local database**, which is not in git (see section 3).
+- **Public holidays:** the typical week uses Zurich's holiday calendar for every city.
+- **Styling depends on Streamlit internals** (`st-key-*` classes and `data-testid` names); a Streamlit update
+  can break single CSS rules.
+- **Licences:** St. Gallen's data may not be used commercially, and the licence of the Geneva service
+  still has to be confirmed before the app is published.
+
+## 9. Use of generative AI 
+
+- **Tools:** Claude and Claude Code (Anthropic) with the model Claude Opus 5.5.
+  TODO(team): name any other AI tools you used.
+- **Used for (as recorded in the code):** the ML code (following the group's document "Parkitunity: The
+  Machine Learning Pattern"), the recommendation logic, the city adapters and the research of their data
+  sources, the price table, the Basel download, most UI components (redesign, light mode, phone layout)
+  and several test files. Docstrings, comments and this README were revised with Claude Code on 2026-12-05.
+- **Our own part:** TODO(team): describe it (idea, design decisions, choice of data sources, ...).
+- **How we checked it:** 288 automated tests (with recorded real API answers); the forecast model counts
+  only because it beats the baseline "same as now" on a test period used once; manual review and testing
+  in the browser (TODO(team): say who reviewed what).
+- **Where it is marked:** an `AI use:` line in every module docstring and `AI citation:` notes on single
+  functions; modules marked `TODO(team)` still need a description.
+
+## 10. Team and responsibilities
 
 | Area | Folder(s) | Responsible |
 |---|---|---|
-| Data sources & APIs | `src/data/parking_api.py`, `transit_api.py`, `routing.py`, `geocoding.py` | Person A |
-| Database & historical data | `src/data/database.py`, `download_history.py`, `data/` | Person B |
-| Machine learning | `src/ml/`, `models/`, `notebooks/` | Person C |
-| Recommendation logic | `src/recommendation/` | Person D |
-| UI & app | `app.py`, `src/ui/` | Person E |
-| Tests & docs | `tests/`, `docs/`, `README.md` | Everyone |
+| Data sources and APIs | `src/data/` (parking, transit, routing, geocoding, cities) | Mark |
+| Database and historical data | `src/data/database.py`, `download_history.py`, `download_basel.py` | Mark |
+| Machine learning | `src/ml/`, `models/`, `notebooks/` | TODO(team) | LOIC
+| Recommendation logic | `src/recommendation/` | TODO(team) | LOIC
+| UI and app | `app.py`, `src/ui/`, `static/`, `.streamlit/` | Fabio |
+| Tests and documentation | `tests/`, `docs/`, `README.md` | Everyone |

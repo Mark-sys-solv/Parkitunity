@@ -1,6 +1,6 @@
 """Winterthur: live occupancy from the WFS of the city's parking guidance system.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Checked on 2026-12-03 (https://stadtplan.winterthur.ch/wms/Parkleitsystem):
 - The WFS offers only GML output (GML 3.2 / 3.1.1 / 2.1.2). A request for
@@ -51,7 +51,11 @@ FEATURE_NAME = "ParkleitsystemLayer"
 
 
 def fetch() -> pd.DataFrame:
-    """Current occupancy of the Winterthur garages as a standard table (empty if the WFS is down)."""
+    """Current occupancy of the Winterthur garages.
+
+    Returns:
+        The standard table (``base.COLUMNS``); empty if the WFS is down.
+    """
     text = get_text(SOURCE.url, params=PARAMS, timeout=config.CITY_TIMEOUT_S, retries=1)
     if text is None:
         logger.error("%s: no usable parking data from %s", SOURCE.name, SOURCE.url)
@@ -60,7 +64,15 @@ def fetch() -> pd.DataFrame:
 
 
 def parse(text: str) -> list[dict]:
-    """Read the garages from the GML answer of the WFS. Broken XML gives an empty list."""
+    """Read the garages from the GML answer of the WFS.
+
+    Args:
+        text: The XML answer of the WFS as text.
+
+    Returns:
+        One dict per garage with standard keys, ready for ``normalize``.
+        Broken XML gives an empty list.
+    """
     try:
         root = ET.fromstring(text)
     except ET.ParseError as error:
@@ -90,12 +102,28 @@ def parse(text: str) -> list[dict]:
 
 
 def _local_name(tag: str) -> str:
-    """"{http://mapserver.gis.umn.edu/mapserver}Name" -> "Name" (the name without namespace)."""
+    """Tag name without its XML namespace.
+
+    Example: "{http://mapserver.gis.umn.edu/mapserver}Name" -> "Name".
+
+    Args:
+        tag: The tag of an XML element, maybe with a namespace in curly brackets.
+
+    Returns:
+        The name after the namespace.
+    """
     return tag.split("}")[-1]
 
 
 def _child_texts(feature: ET.Element) -> dict[str, str]:
-    """Text of every direct child of a feature, e.g. {"Name": "Archhöfe", "FreiePlaetze": "7", ...}."""
+    """Text of every direct child of a feature, e.g. {"Name": "Archhöfe", "FreiePlaetze": "7", ...}.
+
+    Args:
+        feature: One ``ParkleitsystemLayer`` element of the GML answer.
+
+    Returns:
+        Child name (without namespace) -> its text; children without text are left out.
+    """
     values = {}
     for child in feature:
         if child.text is not None and child.text.strip():
@@ -104,7 +132,15 @@ def _child_texts(feature: ET.Element) -> dict[str, str]:
 
 
 def _coordinates(feature: ET.Element, values: dict[str, str]) -> tuple:
-    """(lat, lon) in degrees: from the attributes, or converted from the LV95 point."""
+    """Position of a feature in degrees: from the attributes, or converted from the LV95 point.
+
+    Args:
+        feature: One ``ParkleitsystemLayer`` element of the GML answer.
+        values: Its child texts (output of ``_child_texts``).
+
+    Returns:
+        ``(lat, lon)``, or ``(None, None)`` if neither source gives a usable position.
+    """
     try:
         return float(values["Latitude"]), float(values["Longitude"])
     except (KeyError, ValueError):

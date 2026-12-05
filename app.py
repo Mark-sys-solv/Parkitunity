@@ -1,5 +1,7 @@
 """Parkitunity – Streamlit entry point.
 
+AI use: TODO(team): describe AI use.
+
 Run with:  streamlit run app.py
 This file only composes the UI; logic lives in ``src/``, cached data access
 and dummy data in ``src/ui/backend.py``. The look is set in
@@ -13,6 +15,9 @@ Page from top to bottom:
     details in tabs: forecast · car or public transport · all car parks
     footer
 Cities without live data show the hero and a "coming soon" panel instead.
+
+Streamlit runs this script from top to bottom again after every click; values
+that must survive a rerun are kept in ``st.session_state``.
 """
 
 import pandas as pd
@@ -109,6 +114,7 @@ else:
     if origin is not None:
         origin_lat = origin.lat
         origin_lon = origin.lon
+    # Plain numbers and an ISO text instead of objects, so Streamlit can cache the result (backend.py).
     with list_col, st.spinner(tr("Berechne Prognosen …", "Calculating forecasts …")):
         candidates = backend.candidates(destination.lat, destination.lon, departure.isoformat(), origin_lat, origin_lon,
                                         city)
@@ -116,7 +122,7 @@ else:
 too_expensive = candidates["price_per_hour"] > inputs["max_price_chf"]  # True/False for every garage
 affordable = candidates[~too_expensive]  # "~" means "not": keep the garages that are not too expensive
 ranking = rank_garages(affordable, priority, inputs["max_walk_min"], inputs["enough_spots"])
-st.session_state["ranking"] = ranking
+st.session_state["ranking"] = ranking  # garage_cards.py reads the ranking from here
 best = best_garage(ranking)
 best_id = None
 if best:
@@ -141,6 +147,7 @@ clicked_id = clicked_garage()  # the map remembers its last click, so we know it
 selected_id = None
 if by_id:
     ids = list(by_id)
+    # Everything that changes the ranking: when one of these values changes, rank 1 is selected again.
     context = (destination.lat, destination.lon, departure.isoformat(), inputs["max_price_chf"],
                inputs["origin_query"], priority, inputs["max_walk_min"], inputs["enough_spots"])
     if st.session_state.get("_selection_context") != context or st.session_state.get("selected_garage") not in ids:

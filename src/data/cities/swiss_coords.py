@@ -1,6 +1,6 @@
 """Convert Swiss map coordinates (LV95, EPSG:2056) to GPS coordinates (WGS84).
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Swiss geodata often uses LV95 coordinates in metres, e.g. (2600000, 1200000)
 for the old observatory in Bern. Maps and the rest of the app use WGS84
@@ -12,9 +12,16 @@ https://www.swisstopo.admin.ch/en/transformation-calculation-services
 
 
 def lv95_to_wgs84(east: float, north: float) -> tuple[float, float]:
-    """LV95 (east, north) in metres -> WGS84 (latitude, longitude) in degrees.
+    """Convert LV95 coordinates in metres to WGS84 degrees.
 
     Example: ``lv95_to_wgs84(2696905.96, 1261610.92)`` -> about ``(47.4981, 8.7248)`` (Winterthur).
+
+    Args:
+        east: LV95 east value in metres (about 2,480,000 to 2,840,000 in Switzerland).
+        north: LV95 north value in metres (about 1,070,000 to 1,300,000).
+
+    Returns:
+        ``(latitude, longitude)`` in degrees.
     """
     # Shift the origin to Bern and use units of 1000 km, as in the swisstopo formulas.
     y = (east - 2_600_000) / 1_000_000

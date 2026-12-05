@@ -1,6 +1,6 @@
 """All cities in one place: the description of every city and the parking data of one city.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Usage::
 
@@ -42,12 +42,30 @@ _CACHE = TimedCache(config.CITY_CACHE_TTL_S)
 
 
 def get_source(city: str) -> CitySource:
-    """Description of one city, e.g. ``get_source("basel").center``. Raises KeyError for an unknown key."""
+    """Description of one city, e.g. ``get_source("basel").center``.
+
+    Args:
+        city: City key, e.g. "basel".
+
+    Returns:
+        The ``CitySource`` of the city.
+
+    Raises:
+        KeyError: If the city key is unknown.
+    """
     return ADAPTERS[city].SOURCE
 
 
 def load_city(city: str) -> pd.DataFrame:
-    """Standard table of one city (cached). Empty if the city is unknown, not live or its API fails."""
+    """Standard table of one city (cached for ``CITY_CACHE_TTL_S`` seconds).
+
+    Args:
+        city: City key, e.g. "basel".
+
+    Returns:
+        A copy of the standard table; empty if the city is unknown, has no live
+        data or its API fails.
+    """
     if city not in ADAPTERS:
         logger.error("Unknown city %r (known: %s)", city, list(ADAPTERS))
         return empty_table()

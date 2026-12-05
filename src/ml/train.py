@@ -1,6 +1,8 @@
-# AI citation: this file was written with Claude (Anthropic), following the group's document
-# "Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11).
 """Train the model: how many spaces will be free in 1 hour?
+
+AI use: written with Claude (Anthropic), following the group's document
+"Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11); later
+changes are marked "AI citation" below.
 
 Usage:
     python -m src.ml.train                          # real data (config.DB_PATH)
@@ -55,6 +57,7 @@ from src.ml.features import FEATURE_LABELS, FEATURES, HOLIDAY_FEATURES, TARGET, 
 
 logger = logging.getLogger(__name__)
 
+# With fewer rows the MAE would say little, so training stops with a hint (see _DATA_HINT).
 MIN_TRAIN_ROWS = 1_000
 MIN_EVAL_ROWS = 200  # for validation and test
 SAMPLE_ROWS = 20_000  # rows used for the train MAE and the feature importance (to save time)
@@ -85,15 +88,27 @@ def make_models() -> dict:
     (otherwise "capacity", in the hundreds, would count more than "hour").
     ``make_pipeline`` puts the scaler and the model together: the scaler is
     fitted on the same data as the model, so on the training data only.
+
+    Returns:
+        Name (e.g. "k-NN (k=10)") -> an untrained scikit-learn pipeline, one per value in ``K_VALUES``.
     """
     models = {}
     for k in K_VALUES:
+        # RobustScaler scales with the median and the quartiles, so a few extreme values do not
+        # squeeze all other rows together. n_jobs=-1: use all CPU cores.
         models[f"k-NN (k={k})"] = make_pipeline(RobustScaler(), KNeighborsRegressor(n_neighbors=k, n_jobs=-1))
     return models
 
 
 def feature_columns(use_holiday: bool = False) -> list[str]:
-    """Names of the columns the model may look at."""
+    """Names of the columns the model may look at.
+
+    Args:
+        use_holiday: Also use ``is_holiday`` (command line option ``--holiday``).
+
+    Returns:
+        The feature names, e.g. ``["free", "hour", "weekday", "garage_id", "capacity"]``.
+    """
     columns = list(FEATURES)
     if use_holiday:
         columns = columns + HOLIDAY_FEATURES
@@ -103,9 +118,18 @@ def feature_columns(use_holiday: bool = False) -> list[str]:
 def load_dataset(db_path: Path, long_horizons: list[int] | None = None, city: str | None = None) -> pd.DataFrame:
     """Load the history and return the finished table (rows without free or target are dropped).
 
-    ``long_horizons`` adds one target column per extra horizon (see ``features.target_column``);
-    those may be NaN near the end of the data. ``city`` (e.g. "basel") keeps only the garages
-    of that city; ``None`` keeps every garage in the database.
+    Args:
+        db_path: The SQLite database.
+        long_horizons: Adds one target column per extra horizon (see
+            ``features.target_column``); those may be NaN near the end of the data.
+        city: Keeps only the garages of this city (e.g. "basel"); ``None`` keeps
+            every garage in the database.
+
+    Returns:
+        The table of ``build_table`` with the features of ``add_features``.
+
+    Raises:
+        SystemExit: If the database has no data for the city.
     """
     history = database.load_history(db_path=db_path)
     if city is not None:
@@ -124,11 +148,23 @@ def time_split(data: pd.DataFrame, validation_days: int = VALIDATION_DAYS, test_
                horizon_min: int = FORECAST_HORIZON_MIN):
     """Split by time into train (oldest), validation and test (newest).
 
-    A row also needs its answer (``horizon_min`` later, default 1 hour) inside
-    its own period, so the last ``horizon_min`` before each border is left out.
+    The newest ``test_days`` are the test period and the ``validation_days``
+    before them the validation period. A row also needs its answer
+    (``horizon_min`` later, default 1 hour) inside its own period, so the last
+    ``horizon_min`` before each border is left out. Otherwise the answer of the
+    last training rows would already lie in the validation period.
+
+    Args:
+        data: Output of ``load_dataset``.
+        validation_days: Length of the validation period.
+        test_days: Length of the test period.
+        horizon_min: Minutes between a row and its answer.
 
     Returns:
         ``(train, validation, test)``, three DataFrames.
+
+    Raises:
+        SystemExit: If one of the parts has too few rows (``MIN_TRAIN_ROWS`` / ``MIN_EVAL_ROWS``).
     """
     answer_time = data["time"] + pd.Timedelta(minutes=horizon_min)
     test_start = data["time"].max() - pd.Timedelta(days=test_days)
@@ -147,6 +183,10 @@ def time_split(data: pd.DataFrame, validation_days: int = VALIDATION_DAYS, test_
 def learn_fill_values(train: pd.DataFrame, columns: list[str]):
     """What to use for missing values, learned from the TRAINING data only.
 
+    Args:
+        train: The training part of ``time_split``.
+        columns: The feature columns.
+
     Returns:
         ``(capacities, medians)``: capacity per garage, and median per column.
         A garage without a known capacity gets the largest number of free
@@ -160,7 +200,17 @@ def learn_fill_values(train: pd.DataFrame, columns: list[str]):
 
 
 def prepare(data: pd.DataFrame, columns: list[str], capacities: dict, medians: dict) -> pd.DataFrame:
-    """The feature columns (X) without missing values."""
+    """The feature columns (X) without missing values.
+
+    Args:
+        data: One part of ``time_split``.
+        columns: The feature columns.
+        capacities: Capacity per garage (from ``learn_fill_values``).
+        medians: Median per column (from ``learn_fill_values``).
+
+    Returns:
+        The feature columns as floats, gaps filled.
+    """
     x = data[columns].copy()
     x["capacity"] = x["capacity"].fillna(data["garage"].map(capacities))
     return x.fillna(medians).astype(float)
@@ -170,11 +220,19 @@ def compare_models(models: dict, x_train: pd.DataFrame, y_train: pd.Series,
                    x_val: pd.DataFrame, y_val: pd.Series) -> pd.DataFrame:
     """Train every model and compare them on the validation set.
 
+    Args:
+        models: Output of ``make_models`` (the models are fitted here).
+        x_train: Features of the training rows.
+        y_train: Target of the training rows.
+        x_val: Features of the validation rows.
+        y_val: Target of the validation rows.
+
     Returns:
         Table with the MAE on train and validation, best model first. A train
         MAE far below the validation MAE is the sign of overfitting.
     """
-    # The train MAE is measured on a sample only, to save time.
+    # The train MAE is measured on a sample only, to save time. random_state fixes the
+    # sample, so every run gives the same numbers.
     sample = x_train.sample(min(SAMPLE_ROWS, len(x_train)), random_state=42)
     rows = {}
     for name, model in models.items():
@@ -199,6 +257,15 @@ def train_long_horizons(data: pd.DataFrame, columns: list[str], horizons: list[i
     best model of each horizon is tested, once. The fill values for missing
     data are the ones of the 1-hour model (``learn_fill_values``), so the app
     can build one input row for all models.
+
+    Args:
+        data: Output of ``load_dataset`` (with one target column per horizon).
+        columns: The feature columns.
+        horizons: Minutes ahead, e.g. ``[120, 180, 240, 360]``.
+        capacities: Capacity per garage (from the 1-hour model).
+        medians: Median per column (from the 1-hour model).
+        validation_days: Length of the validation period.
+        test_days: Length of the test period.
 
     Returns:
         ``(models_by_horizon, results)``: the best model per horizon
@@ -233,7 +300,16 @@ def train_long_horizons(data: pd.DataFrame, columns: list[str], horizons: list[i
 
 
 def feature_importance(model, x: pd.DataFrame, y: pd.Series) -> pd.Series:
-    """How much the MAE grows when the values of one feature are shuffled (biggest first)."""
+    """How much the MAE grows when the values of one feature are shuffled (permutation importance).
+
+    Args:
+        model: The fitted model.
+        x: Features (the validation set); a sample of ``SAMPLE_ROWS`` rows is used.
+        y: The matching target values.
+
+    Returns:
+        Extra MAE per feature, biggest first (negative values count as 0).
+    """
     sample = x.sample(min(SAMPLE_ROWS, len(x)), random_state=42)
     result = permutation_importance(
         model, sample, y.loc[sample.index], scoring="neg_mean_absolute_error", n_repeats=5, random_state=42
@@ -257,6 +333,12 @@ def save_importance_svg(importance: pd.Series, title: str, subtitle: str, path: 
 
     SVG is plain text, so we can write the chart ourselves without a plotting
     library: one ``<rect>`` per bar plus ``<text>`` labels.
+
+    Args:
+        importance: Output of ``feature_importance``.
+        title: Title of the chart.
+        subtitle: Smaller line below the title.
+        path: The SVG file to write.
     """
     label_width = 200
     bar_area = 420
@@ -313,7 +395,14 @@ def _long_horizon_lines(info: dict) -> list[str]:
 
 
 def write_report(results: pd.DataFrame, importance: pd.Series, info: dict, path: Path) -> None:
-    """Write the results as a Markdown report (docs/<city>/model_report.md)."""
+    """Write the results as a Markdown report (docs/<city>/model_report.md).
+
+    Args:
+        results: Output of ``compare_models`` (1-hour models).
+        importance: Output of ``feature_importance``.
+        info: The ``info`` dict that is also saved in the model bundle.
+        path: The Markdown file to write.
+    """
     lines = [f"# Occupancy model {CITY_NAMES[info['city']]} - evaluation", ""]
     if info["data_source"] == "synthetic":
         lines.append("> ⚠️ **Trained on SYNTHETIC data** - for development only, not real results.")
@@ -367,7 +456,11 @@ def write_report(results: pd.DataFrame, importance: pd.Series, info: dict, path:
 
 
 def main() -> None:
-    """Run the whole training (see the steps at the top of the file)."""
+    """Run the whole training (see the steps at the top of the file).
+
+    Raises:
+        SystemExit: If there is no data or too little data to train.
+    """
     parser = argparse.ArgumentParser(description="Train the parking occupancy forecast.")
     parser.add_argument("--db", type=Path, default=DB_PATH, help=f"SQLite file (default {DB_PATH})")
     parser.add_argument("--city", choices=list(ML_CITY_ID_PREFIXES), default="zurich",

@@ -1,5 +1,8 @@
 """Address search (geocoding) with OpenStreetMap Nominatim.
 
+AI use: the short name of the found place was added with Claude Code (Anthropic)
+on 2026-12-04 (marked below). TODO(team): describe AI use for the rest of the file.
+
 Nominatim usage policy – please read before changing anything here:
 https://operations.osmfoundation.org/policies/nominatim/
 
@@ -60,6 +63,10 @@ def find_place(address: str, viewbox: str | None = None) -> tuple[float, float, 
     The name shows the user what the app understood, e.g. "höschgasse" ->
     "Höschgasse, 8008 Zürich". Typed coordinates keep the typed text as name.
 
+    Args:
+        address: The text the user typed.
+        viewbox: Preferred area (see ``geocode``); None = Zurich.
+
     Returns:
         ``(lat, lon, name)``, or ``None`` if nothing was found or the service is not reachable.
     """
@@ -85,6 +92,16 @@ def _lookup(query: str, viewbox: str = config.NOMINATIM_VIEWBOX) -> tuple[float,
 
     "Not found" (``None``) is cached; network errors raise an exception and
     are therefore NOT cached, so the next attempt asks again.
+
+    Args:
+        query: The search text in lower case (one cache entry per spelling).
+        viewbox: Preferred area as "lon_left,lat_top,lon_right,lat_bottom".
+
+    Returns:
+        ``(lat, lon, short name)``, or None if Nominatim found nothing.
+
+    Raises:
+        requests.RequestException: If Nominatim cannot be reached or answers with an error.
     """
     _wait_for_rate_limit()
     response = requests.get(
@@ -118,6 +135,9 @@ def short_name(result: dict, fallback: str) -> str:
     Args:
         result: One result of Nominatim (``format=jsonv2`` with ``addressdetails=1``).
         fallback: Used if the result has no usable parts (the typed text).
+
+    Returns:
+        The short name, or ``fallback``.
     """
     address = result.get("address") or {}
     parts = []
@@ -140,7 +160,11 @@ def short_name(result: dict, fallback: str) -> str:
 
 
 def user_agent() -> str:
-    """Our own User-Agent: project name and (if configured) a contact address."""
+    """Our own User-Agent for Nominatim, as the usage policy asks.
+
+    Returns:
+        Project name and, if ``NOMINATIM_CONTACT`` is set, the contact address.
+    """
     contact = config.NOMINATIM_CONTACT.strip()
     if contact:
         return f"Parkitunity/0.1 (university project; {contact})"
@@ -148,7 +172,14 @@ def user_agent() -> str:
 
 
 def parse_coordinates(text: str) -> tuple[float, float] | None:
-    """Parse ``"lat,lon"`` into a tuple, or return ``None`` if it is not coordinates."""
+    """Parse ``"lat,lon"`` text into numbers.
+
+    Args:
+        text: e.g. "47.3697, 8.5391".
+
+    Returns:
+        ``(lat, lon)``, or ``None`` if the text is not two numbers in the valid range.
+    """
     parts = text.split(",")
     if len(parts) != 2:
         return None
@@ -162,7 +193,7 @@ def parse_coordinates(text: str) -> tuple[float, float] | None:
 
 
 def _wait_for_rate_limit() -> None:
-    """Sleep so that at least one second lies between two requests."""
+    """Sleep so that at least one second lies between two requests (Nominatim policy)."""
     global _last_request  # we change the variable defined at the top of this file
     with _rate_lock:  # only one user at a time runs the next lines
         wait = MIN_SECONDS_BETWEEN_REQUESTS - (_now() - _last_request)

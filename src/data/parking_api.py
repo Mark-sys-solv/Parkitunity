@@ -1,5 +1,7 @@
 """Live occupancy of Zurich parking garages via the ParkenDD API.
 
+AI use: TODO(team): describe AI use.
+
 ParkenDD (https://api.parkendd.de) mirrors the official feed of
 PLS Parkleitsystem Zürich AG (CC-0 licence).
 
@@ -62,6 +64,12 @@ def parse_parkendd(data: dict) -> list[dict]:
     Cleans up known quirks of the feed: lots without data are skipped,
     a capacity of 0 is treated as unknown, and ``free_spots`` is clipped to
     ``[0, capacity]`` (the feed sometimes reports more free spots than exist).
+
+    Args:
+        data: The decoded JSON answer of ``/Zuerich``.
+
+    Returns:
+        One record per usable lot (see ``fetch_occupancy`` for the keys).
     """
     timestamp = _parse_timestamp(data.get("last_updated"))
     records = []
@@ -98,7 +106,14 @@ def parse_parkendd(data: dict) -> list[dict]:
 
 
 def _parse_timestamp(value) -> datetime:
-    """Parse ParkenDD's ``last_updated`` (ISO string in UTC, usually without time zone)."""
+    """Parse ParkenDD's ``last_updated`` (ISO string in UTC, usually without time zone).
+
+    Args:
+        value: The ``last_updated`` field of the answer.
+
+    Returns:
+        A timezone-aware UTC datetime; the current time if the value cannot be read.
+    """
     try:
         timestamp = datetime.fromisoformat(str(value))
         if timestamp.tzinfo is None:
@@ -116,6 +131,9 @@ def fetch_garages() -> list[Garage]:
     map and ranking need both. Falls back to dummy garages if live data is
     unavailable (or ``USE_DUMMY_DATA`` is set), so the result is never empty
     and a failing API is queried at most once per cache period.
+
+    Returns:
+        The Zurich garages as ``Garage`` objects (or the five dummy garages).
     """
     if config.USE_DUMMY_DATA:
         return list(_DUMMY_GARAGES)
@@ -145,7 +163,14 @@ def fetch_garages() -> list[Garage]:
 
 
 def is_dummy(garage_id: str) -> bool:
-    """True if this is one of the built-in example garages (live data unavailable)."""
+    """Check whether a garage is one of the built-in example garages.
+
+    Args:
+        garage_id: Id of the garage.
+
+    Returns:
+        True for a dummy garage (live data unavailable), False otherwise.
+    """
     for garage in _DUMMY_GARAGES:
         if garage.id == garage_id:
             return True
@@ -153,7 +178,14 @@ def is_dummy(garage_id: str) -> bool:
 
 
 def get_garage(garage_id: str) -> Garage | None:
-    """Return a single garage by id, or ``None`` if unknown."""
+    """Return a single Zurich garage by id.
+
+    Args:
+        garage_id: ParkenDD id, e.g. "zuerichparkhausurania".
+
+    Returns:
+        The garage, or ``None`` if it is unknown.
+    """
     for garage in fetch_garages():
         if garage.id == garage_id:
             return garage

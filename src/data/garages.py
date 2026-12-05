@@ -1,6 +1,6 @@
 """Garages for the app, for any city: the recommendation and the forecasts use this module.
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 - Zurich (the default) still comes from ``parking_api`` exactly as before:
   ParkenDD and dummy garages if the API is down.
@@ -33,6 +33,9 @@ def fetch_garages(city: str = config.DEFAULT_CITY) -> list[Garage]:
 
     Args:
         city: City key, e.g. "basel" (see ``registry.ADAPTERS``).
+
+    Returns:
+        One ``Garage`` per usable garage; may be empty for a city whose API is down.
     """
     if city == "zurich":
         return parking_api.fetch_garages()
@@ -43,7 +46,14 @@ def fetch_garages(city: str = config.DEFAULT_CITY) -> list[Garage]:
 
 
 def get_garage(garage_id: str) -> Garage | None:
-    """One garage by id, from the city it belongs to; ``None`` if unknown."""
+    """One garage by id, from the city it belongs to.
+
+    Args:
+        garage_id: Id of the garage, e.g. "baselparkhauscity".
+
+    Returns:
+        The garage, or ``None`` if it is unknown.
+    """
     city = _CITY_OF_GARAGE.get(garage_id, "zurich")
     if city == "zurich":
         return parking_api.get_garage(garage_id)
@@ -60,6 +70,12 @@ def to_garages(table: pd.DataFrame) -> list[Garage]:
     logged): the app could not place them on the map or rank them, and an
     unknown number of free spaces must not be shown as 0. A closed garage has
     0 free spaces, as in the Zurich data.
+
+    Args:
+        table: Output of ``registry.load_city``.
+
+    Returns:
+        One ``Garage`` per usable row, with the price from ``prices`` if known.
     """
     garages = []
     skipped = []

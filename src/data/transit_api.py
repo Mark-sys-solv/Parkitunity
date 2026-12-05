@@ -1,5 +1,7 @@
 """Public transport connections via transport.opendata.ch.
 
+AI use: TODO(team): describe AI use.
+
 API docs: https://transport.opendata.ch/docs.html
 """
 
@@ -14,7 +16,7 @@ from src.models import Location
 logger = logging.getLogger(__name__)
 
 _TZ = ZoneInfo(ZURICH_TZ)
-_MAX_CONNECTIONS = 4
+_MAX_CONNECTIONS = 4  # the next few departures: enough to find the earliest arrival
 _CONNECTIONS_CACHE = TimedCache(TRANSIT_CACHE_TTL_S)  # same question within 5 minutes: no new request
 
 
@@ -53,7 +55,16 @@ def get_transit_options(origin, destination, departure_time: datetime | None = N
 
 
 def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dict | None:
-    """Query the API and pick the connection with the earliest arrival."""
+    """Query the API and pick the connection with the earliest arrival.
+
+    Args:
+        origin: Start as the API expects it (see ``_format_place``).
+        destination: Destination in the same format.
+        when: Earliest departure, Zurich time.
+
+    Returns:
+        The best connection (see ``parse_connection``), or None.
+    """
     params = {
         "from": origin,
         "to": destination,
@@ -76,7 +87,14 @@ def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dic
 
 
 def parse_connection(conn: dict) -> dict | None:
-    """Convert one API connection into our result format (``None`` if malformed)."""
+    """Convert one API connection into our result format.
+
+    Args:
+        conn: One entry of ``connections`` in the API answer.
+
+    Returns:
+        The connection (see ``get_transit_options``), or ``None`` if it is malformed.
+    """
     try:
         departure = _parse_ts(conn["from"]["departure"])
         arrival = _parse_ts(conn["to"]["arrival"])
@@ -102,6 +120,9 @@ def parse_connection(conn: dict) -> dict | None:
 
 def parse_section(section: dict) -> dict:
     """Summarise one leg of a connection.
+
+    Args:
+        section: One entry of ``sections`` in an API connection.
 
     Returns:
         ``{"mode": "walk" | "transit", "line": str | None, "from": str,
@@ -143,7 +164,14 @@ def parse_section(section: dict) -> dict:
 
 
 def parse_duration(duration: str) -> float:
-    """Convert an API duration like ``"00d00:23:00"`` to minutes."""
+    """Convert an API duration like ``"00d00:23:00"`` to minutes.
+
+    Args:
+        duration: Days, then hours:minutes:seconds, e.g. "00d00:23:00".
+
+    Returns:
+        The duration in minutes, e.g. 23.0.
+    """
     days, clock = duration.split("d")  # "00", "00:23:00"
     hours, minutes, seconds = clock.split(":")
     return int(days) * 1440 + int(hours) * 60 + int(minutes) + int(seconds) / 60

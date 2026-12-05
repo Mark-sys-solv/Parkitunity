@@ -1,5 +1,9 @@
 """Search bar at the top of the page: where from, where to and when.
 
+AI use: the status line of the found places and the scroll to the results were
+added with Claude Code (Anthropic) on 2026-12-04 (marked below). TODO(team):
+describe AI use for the rest of the file.
+
 The four trip fields are in a form (``st.form``): the page only recalculates
 when the user presses "Find parking" (or Enter). The secondary settings
 (price limit, parking time, walk, free spaces, public transport) are in an
@@ -20,13 +24,13 @@ from src.ui.theme import start_value
 # Session state key of a search field -> name of the URL parameter that brings its text back
 # after the light / dark switch reloaded the page (see theme.switch_url).
 _URL_NAMES = {"origin_query": "from", "destination_query": "to"}
-MAX_PRICE_CHF = 8.0
+MAX_PRICE_CHF = 8.0  # top of the price slider and its start value, so at first no garage is hidden
 SEARCH_FORM_KEY = "trip_search"
 SUBMIT_KEY = "search_submit"  # key of the "Find parking" button
 
 
 class TripInputs(TypedDict):
-    """Everything the user entered."""
+    """Everything the user entered (the keys are explained next to each field)."""
 
     origin_query: str  # text typed as start point
     destination_query: str  # text typed as destination
@@ -41,10 +45,16 @@ class TripInputs(TypedDict):
 
 
 def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
-    """Render the search bar and the options; return all inputs.
+    """Render the search bar and the options, and look up the two addresses.
 
     Every input has a ``key``: Streamlit then recognises it by the key and not
     by its label, so switching the language does not reset the values.
+
+    Args:
+        city: City key; addresses in this city are preferred.
+
+    Returns:
+        All inputs (see ``TripInputs``).
     """
     init_search_state(city)
     with st.container(key="search_card"):
@@ -97,7 +107,14 @@ def _render_trip_form() -> None:
 
 
 def _render_options(city: str) -> dict:
-    """The sliders and the toggle inside the "Options" popover."""
+    """The sliders and the toggle inside the "Options" popover.
+
+    Args:
+        city: City key (to say whether prices are known).
+
+    Returns:
+        ``max_price_chf``, ``max_walk_min``, ``enough_spots``, ``parking_hours`` and ``show_transit``.
+    """
     max_price = st.slider(
         tr("Max. Preis pro Stunde", "Max. price per hour"),
         min_value=1.0,
@@ -159,17 +176,29 @@ def _render_options(city: str) -> dict:
 
 
 def options_summary(max_price_chf: float, parking_hours: float, max_walk_min: int) -> str:
-    """Short text with the current options, e.g. "Bis CHF 8.00/h · 2 h parkieren · max. 20 min zu Fuss"."""
+    """Short text with the current options, e.g. "Bis CHF 8.00/h · 2 h parkieren · max. 20 min zu Fuss".
+
+    Args:
+        max_price_chf: Price limit.
+        parking_hours: Length of stay.
+        max_walk_min: Longest acceptable walk.
+
+    Returns:
+        The text in the chosen language.
+    """
     return tr(f"Bis CHF {max_price_chf:.2f}/h · {parking_hours:g} h parkieren · max. {max_walk_min} min zu Fuss",
               f"Up to CHF {max_price_chf:.2f}/h · {parking_hours:g} h parking · max. {max_walk_min} min walk")
 
 
 def _lookup(key: str, city: str) -> Location | None:
-    """Geocode the text of input ``key`` (``None`` if it is empty or not found).
+    """Geocode the text of input ``key``.
 
     Args:
         key: Session state key of the text field.
         city: Addresses in this city are preferred (e.g. "Bahnhofstrasse 1" in Basel, not in Zurich).
+
+    Returns:
+        The place, or ``None`` if the field is empty or the text was not found.
     """
     text = st.session_state[key].strip()
     if not text:
@@ -184,6 +213,11 @@ def _render_place_status(origin: Location | None, destination: Location | None, 
     so the user sees what the app understood. An empty field or a text that was not found
     gets a small red note in the same line instead of a big error box; the tip how to fix it
     is in the line's "?" help.
+
+    Args:
+        origin: The found start, or None.
+        destination: The found destination, or None.
+        city: City key (used in the example of the tip).
     """
     # AI citation: added with Claude Code (Anthropic) on 2026-12-04.
     parts = []
@@ -213,7 +247,11 @@ def scroll_to_results(anchor_id: str) -> None:
     """After "Find parking": scroll the page smoothly down to the heading with id ``anchor_id``.
 
     Without it the results appear below the visible part of the page and the user does not
-    notice that the search worked. Only call it in the run right after the button was pressed.
+    notice that the search worked. Streamlit has no command to scroll, so a small script is
+    added with ``st.html``. Only call it in the run right after the button was pressed.
+
+    Args:
+        anchor_id: Id of the heading to scroll to.
     """
     # AI citation: added with Claude Code (Anthropic) on 2026-12-04.
     # The heading is drawn after this script, so it waits for it (every 100 ms, at most 5 s).
@@ -241,7 +279,7 @@ def scroll_to_results(anchor_id: str) -> None:
 
 
 def reset_departure_time() -> None:
-    """Set the departure to now, rounded up to the next 5 minutes."""
+    """Set the departure to now, rounded up to the next 5 minutes (callback of "Leave now")."""
     current = backend.now()
     # Add almost 5 minutes and cut off the seconds, then go back to the last multiple of 5.
     rounded = (current + timedelta(minutes=4, seconds=59)).replace(second=0, microsecond=0)
@@ -255,6 +293,9 @@ def init_search_state(city: str = cities.DEFAULT_CITY) -> None:
 
     They live in session state so callbacks can change widget values. Without values in
     the address, the example trip of the city is used.
+
+    Args:
+        city: City key (for its example trip).
     """
     start, destination = cities.default_trip(city)
     defaults = {"origin_query": start, "destination_query": destination}

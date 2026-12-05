@@ -1,6 +1,6 @@
 """Basel: live occupancy from Open Data Basel-Stadt (dataset 100088).
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 Checked on 2026-12-03: https://api.parkendd.de/Basel still answers, but its data
 stopped on 2026-11-18 (``last_updated``). ParkenDD itself names this dataset of
@@ -38,7 +38,12 @@ STATUS = {"offen": "open", "zu": "closed"}
 
 
 def fetch() -> pd.DataFrame:
-    """Current occupancy of the Basel garages as a standard table (empty if the API is down)."""
+    """Current occupancy of the Basel garages.
+
+    Returns:
+        The standard table (``base.COLUMNS``); empty if the API is down or its
+        answer has an unexpected shape.
+    """
     data = get_json(SOURCE.url, params={"limit": 100}, timeout=config.CITY_TIMEOUT_S, retries=1)
     if not isinstance(data, dict) or not isinstance(data.get("results"), list):
         logger.error("%s: no usable parking data from %s", SOURCE.name, SOURCE.url)
@@ -47,7 +52,14 @@ def fetch() -> pd.DataFrame:
 
 
 def parse(data: dict) -> list[dict]:
-    """Rename the fields of one API answer to the standard names."""
+    """Rename the fields of one API answer to the standard names.
+
+    Args:
+        data: The decoded JSON answer; its garages are in ``data["results"]``.
+
+    Returns:
+        One dict per garage with standard keys, ready for ``normalize``.
+    """
     rows = []
     for record in data["results"]:
         point = record.get("geo_point_2d") or {}  # None if the garage has no position

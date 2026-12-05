@@ -1,6 +1,6 @@
 """Turn the garages of one city into the standard table (``base.COLUMNS``).
 
-AI citation: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
 The adapters only rename the fields of their source (e.g. "frei" -> "available_spaces")
 and give the result to ``normalize``. All cleaning happens here, the same way for
@@ -80,7 +80,15 @@ def normalize(records: list[dict], source: CitySource, url: str | None = None) -
 
 
 def _clean_ids_and_names(table: pd.DataFrame, source: CitySource) -> pd.DataFrame:
-    """Ids as text; rows without id are dropped; a missing name becomes the id."""
+    """Ids as text; rows without id are dropped; a missing name becomes the id.
+
+    Args:
+        table: The table being cleaned.
+        source: The city, for the log messages.
+
+    Returns:
+        The cleaned table.
+    """
     table["garage_id"] = table["garage_id"].astype("string").str.strip()
     without_id = table["garage_id"].isna() | (table["garage_id"] == "")
     if without_id.any():
@@ -94,7 +102,15 @@ def _clean_ids_and_names(table: pd.DataFrame, source: CitySource) -> pd.DataFram
 
 
 def _clean_numbers(table: pd.DataFrame, source: CitySource) -> pd.DataFrame:
-    """Steps 1-4 of the list at the top of the file."""
+    """Steps 1-4 of the list at the top of the file.
+
+    Args:
+        table: The table being cleaned.
+        source: The city, for the log messages.
+
+    Returns:
+        The cleaned table.
+    """
     for column in NUMBER_COLUMNS:
         values = pd.to_numeric(table[column], errors="coerce")
         broken = values.isna() & table[column].notna()
@@ -127,7 +143,12 @@ def _clean_numbers(table: pd.DataFrame, source: CitySource) -> pd.DataFrame:
 
 
 def _negative_to_nan(table: pd.DataFrame, source: CitySource) -> None:
-    """Negative counts are impossible: they become NaN (changes ``table`` itself)."""
+    """Negative counts are impossible: they become NaN (changes ``table`` itself).
+
+    Args:
+        table: The table being cleaned.
+        source: The city, for the log messages.
+    """
     for column in COUNT_COLUMNS:
         negative = table[column] < 0
         if negative.any():
@@ -136,7 +157,15 @@ def _negative_to_nan(table: pd.DataFrame, source: CitySource) -> None:
 
 
 def _clean_coordinates(table: pd.DataFrame, source: CitySource) -> pd.DataFrame:
-    """Step 5: coordinates must lie in Switzerland; swapped ones are repaired."""
+    """Step 5: coordinates must lie in Switzerland; swapped ones are repaired.
+
+    Args:
+        table: The table being cleaned.
+        source: The city, for the log messages.
+
+    Returns:
+        The cleaned table.
+    """
     lat_min, lat_max, lon_min, lon_max = config.SWITZERLAND_BOUNDS
     lat = table["latitude"]
     lon = table["longitude"]
@@ -156,7 +185,15 @@ def _clean_coordinates(table: pd.DataFrame, source: CitySource) -> pd.DataFrame:
 
 
 def _hide_outdated_counts(table: pd.DataFrame, source: CitySource) -> pd.DataFrame:
-    """Step 7: counts of garages without a recent update become NaN (never 0)."""
+    """Step 7: counts of garages without a recent update become NaN (never 0).
+
+    Args:
+        table: The table being cleaned (``last_updated`` already in UTC).
+        source: The city, for the log messages.
+
+    Returns:
+        The cleaned table.
+    """
     oldest_allowed = _now() - pd.Timedelta(minutes=config.MAX_DATA_AGE_MIN)
     outdated = table["last_updated"].isna() | (table["last_updated"] < oldest_allowed)
     if outdated.any():
@@ -167,7 +204,15 @@ def _hide_outdated_counts(table: pd.DataFrame, source: CitySource) -> pd.DataFra
 
 
 def _remove_duplicates(table: pd.DataFrame, source: CitySource) -> pd.DataFrame:
-    """Step 9: keep only the newest row of every garage id."""
+    """Step 9: keep only the newest row of every garage id.
+
+    Args:
+        table: The table being cleaned.
+        source: The city, for the log messages.
+
+    Returns:
+        The table with one row per garage id.
+    """
     duplicated = table["garage_id"].duplicated(keep=False)
     if duplicated.any():
         logger.info("%s: duplicate garages removed (newest kept): %s",

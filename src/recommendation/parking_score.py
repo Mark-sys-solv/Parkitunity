@@ -1,5 +1,6 @@
-# AI citation: this file was written with Claude (Anthropic).
 """Rank parking garages by what matters to the driver (pure functions, no Streamlit).
+
+AI use: written with Claude (Anthropic).
 
 Every criterion is scaled to 0 (worst garage) ... 1 (best garage) and the
 score is the weighted sum. The weights per priority are in ``config.PRIORITY_WEIGHTS``.
@@ -13,14 +14,17 @@ from src import config
 def normalise(values: pd.Series, more_is_better: bool, reference: pd.Series) -> pd.Series:
     """Min-max normalisation: best value = 1, worst value = 0.
 
+    If all reference values are equal, the criterion cannot tell the garages
+    apart: everyone gets 1 (and we avoid dividing by 0).
+
     Args:
         values: The numbers to scale.
         more_is_better: False if a small number is good (e.g. the price).
         reference: The scale goes from the smallest to the largest of these
             values. Values outside of it get 0 or 1.
 
-    If all reference values are equal, the criterion cannot tell the garages
-    apart: everyone gets 1 (and we avoid dividing by 0).
+    Returns:
+        The scaled values (0 ... 1), with the same index as ``values``.
     """
     spread = reference.max() - reference.min()
     if len(reference) == 0 or spread == 0:
@@ -80,7 +84,14 @@ def rank_garages(candidates: pd.DataFrame, priority: str = config.DEFAULT_PRIORI
 
 
 def best_garage(ranking: pd.DataFrame) -> dict | None:
-    """Rank 1 as a dict (``None`` if the ranking is empty)."""
+    """Rank 1 of the ranking.
+
+    Args:
+        ranking: Output of ``rank_garages``.
+
+    Returns:
+        The first row as a dict, or ``None`` if the ranking is empty.
+    """
     if ranking.empty:
         return None
     return ranking.iloc[0].to_dict()

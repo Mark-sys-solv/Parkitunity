@@ -1,5 +1,7 @@
 """Download the historical occupancy of all Zurich garages from ParkenDD.
 
+AI use: TODO(team): describe AI use.
+
 Usage:
     python -m src.data.download_history                          # last 12 months
     python -m src.data.download_history --start 2025-01-01 --end 2025-06-30
@@ -67,6 +69,12 @@ def fetch_garage_list() -> pd.DataFrame:
 
     Unlike ``parking_api.fetch_occupancy`` this keeps garages that currently
     send no data – they may still have a history.
+
+    Returns:
+        DataFrame with ``id``, ``name``, ``lat``, ``lon`` and ``total`` (capacity, empty if unknown).
+
+    Raises:
+        SystemExit: If the list cannot be loaded (the download cannot start without it).
     """
     data = get_json(PARKENDD_URL, timeout=TIMEOUT_S, retries=2)
     if not isinstance(data, dict) or "lots" not in data:
@@ -87,7 +95,16 @@ def fetch_garage_list() -> pd.DataFrame:
 
 
 def week_chunks(start: datetime, end: datetime, days: int = CHUNK_DAYS) -> list[tuple[datetime, datetime]]:
-    """Split [start, end) into pieces of at most ``days`` days."""
+    """Split [start, end) into pieces of at most ``days`` days.
+
+    Args:
+        start: Beginning of the period (inclusive).
+        end: End of the period (exclusive).
+        days: Longest piece (default 7, the limit of the API).
+
+    Returns:
+        ``(chunk_start, chunk_end)`` pairs that together cover the whole period.
+    """
     chunks = []
     chunk_start = start
     while chunk_start < end:
@@ -99,6 +116,12 @@ def week_chunks(start: datetime, end: datetime, days: int = CHUNK_DAYS) -> list[
 
 def fetch_timespan(garage_id: str, start: datetime, end: datetime, pause_s: float = PAUSE_S) -> list[dict] | None:
     """All measurements of one garage between start and end (UTC, at most 7 days).
+
+    Args:
+        garage_id: ParkenDD id, e.g. "zuerichparkhausurania".
+        start: Beginning (UTC, without time zone, as the API expects).
+        end: End (UTC, without time zone).
+        pause_s: Seconds to wait before asking for the rest of a cut-off answer.
 
     Returns:
         List of ``{"timestamp": "...", "free": int}`` (may be empty), or
@@ -135,12 +158,26 @@ class ApiUnavailable(Exception):
 
 
 def part_file(garage_id: str, folder: Path) -> Path:
-    """File with the finished download of one garage, e.g. data/raw/history_zuerichparkhausaccu.csv."""
+    """File with the finished download of one garage, e.g. data/raw/history_zuerichparkhausaccu.csv.
+
+    Args:
+        garage_id: ParkenDD id of the garage.
+        folder: Folder of the part files.
+
+    Returns:
+        The path of the file (it may not exist yet).
+    """
     return folder / f"history_{garage_id}.csv"
 
 
 def download_garage(garage_id: str, start: datetime, end: datetime, pause_s: float = PAUSE_S) -> tuple[pd.DataFrame, list[str]]:
     """Download the history of one garage week by week.
+
+    Args:
+        garage_id: ParkenDD id of the garage.
+        start: Beginning (UTC, without time zone).
+        end: End (UTC, without time zone).
+        pause_s: Seconds to wait between requests.
 
     Returns:
         (measurements with columns timestamp [UTC string], garage_id, free,
@@ -174,6 +211,10 @@ def save_part(part: pd.DataFrame, path: Path) -> None:
     We first write a temporary file and rename it at the end. If the program
     is stopped while writing, there is no half-written history_*.csv that
     would wrongly be skipped next time.
+
+    Args:
+        part: Measurements of one garage (output of ``download_garage``).
+        path: The file to write (output of ``part_file``).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(".tmp")
@@ -189,6 +230,13 @@ def download(garages: pd.DataFrame, start: datetime, end: datetime, folder: Path
     - Garages where a week failed are not saved, so the next run tries them again.
     - Ctrl+C, or an API that stops answering, ends the download early;
       finished garages stay saved.
+
+    Args:
+        garages: Output of ``fetch_garage_list`` (only these garages are downloaded).
+        start: Beginning (UTC, without time zone).
+        end: End (UTC, without time zone).
+        folder: Folder of the part files.
+        pause_s: Seconds to wait between requests.
 
     Returns:
         Failed requests as text, e.g. ["zuerichparkhausaccu 2026-03-02"].
@@ -223,6 +271,12 @@ def merge_parts(garage_ids: list[str], start: datetime, end: datetime, folder: P
     Only measurements between start and end are kept, in case a file comes
     from an earlier run with a longer period.
 
+    Args:
+        garage_ids: The garages to merge.
+        start: Beginning (UTC, without time zone).
+        end: End (UTC, without time zone).
+        folder: Folder of the part files.
+
     Returns:
         (raw measurements with columns timestamp [UTC string], garage_id, free,
         ids of garages that have no file yet)
@@ -246,7 +300,16 @@ def merge_parts(garage_ids: list[str], start: datetime, end: datetime, folder: P
 
 
 def clean_history(raw: pd.DataFrame, garages: pd.DataFrame) -> pd.DataFrame:
-    """Final table: Zurich time, garage name and capacity added, no duplicates, sorted."""
+    """Final table: Zurich time, garage name and capacity added, no duplicates, sorted.
+
+    Args:
+        raw: Output of ``merge_parts``.
+        garages: Output of ``fetch_garage_list`` (for names and capacities).
+
+    Returns:
+        DataFrame with ``timestamp`` (Zurich time), ``garage_id``, ``garage_name``,
+        ``free`` and ``total``.
+    """
     history = raw.copy()
     history["timestamp"] = pd.to_datetime(history["timestamp"], utc=True).dt.tz_convert(ZURICH_TZ)
     names = garages.set_index("id")
@@ -259,7 +322,14 @@ def clean_history(raw: pd.DataFrame, garages: pd.DataFrame) -> pd.DataFrame:
 
 
 def save_csv(history: pd.DataFrame, garages: pd.DataFrame, history_path: Path, garages_path: Path) -> None:
-    """Write both CSV files. Timestamps keep their UTC offset, e.g. 2026-11-22T13:10:00+01:00."""
+    """Write both CSV files. Timestamps keep their UTC offset, e.g. 2026-11-22T13:10:00+01:00.
+
+    Args:
+        history: Output of ``clean_history``.
+        garages: Output of ``fetch_garage_list``.
+        history_path: Where to write the history.
+        garages_path: Where to write the list of garages.
+    """
     history_path.parent.mkdir(parents=True, exist_ok=True)
     garages_path.parent.mkdir(parents=True, exist_ok=True)
     out = history.copy()
@@ -275,6 +345,14 @@ def _to_iso(timestamp) -> str:
 
 def import_into_db(history: pd.DataFrame, db_path: Path, batch_size: int = 100_000) -> int:
     """Copy the history into the SQLite database used by training and the app.
+
+    A synthetic database is never mixed with real data: then nothing is imported.
+
+    Args:
+        history: Table with ``timestamp``, ``garage_id``, ``free`` and ``total``
+            (output of ``clean_history`` here or in ``download_basel``).
+        db_path: The database file.
+        batch_size: Rows per insert, to keep memory use low.
 
     Returns:
         Number of new rows (rows that already exist are skipped).
@@ -294,6 +372,10 @@ def import_into_db(history: pd.DataFrame, db_path: Path, batch_size: int = 100_0
 
 def find_gaps(history: pd.DataFrame, gap_hours: float = GAP_HOURS) -> pd.DataFrame:
     """Garages with long pauses between two measurements.
+
+    Args:
+        history: Output of ``clean_history``.
+        gap_hours: A pause longer than this counts as a gap.
 
     Returns:
         One row per garage with at least one gap: garage_name, gaps (count),
@@ -317,9 +399,13 @@ def find_gaps(history: pd.DataFrame, gap_hours: float = GAP_HOURS) -> pd.DataFra
 
 
 def print_summary(history: pd.DataFrame, garages: pd.DataFrame, failed: list[str], missing: list[str] | None = None) -> None:
-    """Short report at the end of the download.
+    """Print a short report at the end of the download.
 
-    ``missing`` are the ids of garages that have not been downloaded yet.
+    Args:
+        history: Output of ``clean_history``.
+        garages: The garages that were asked for.
+        failed: Failed requests (output of ``download``).
+        missing: Ids of garages that have not been downloaded yet.
     """
     with_data = history["garage_id"].nunique()
     names = garages.set_index("id")["name"]
@@ -350,12 +436,23 @@ def print_summary(history: pd.DataFrame, garages: pd.DataFrame, failed: list[str
 
 
 def parse_day(text: str) -> datetime:
-    """'2025-01-31' -> datetime at midnight UTC."""
+    """Read a day from the command line, e.g. '2025-01-31' -> datetime at midnight UTC.
+
+    Args:
+        text: A date in the form YYYY-MM-DD.
+
+    Returns:
+        The datetime at 00:00 UTC of that day.
+    """
     return datetime.strptime(text, "%Y-%m-%d").replace(tzinfo=timezone.utc)
 
 
 def main() -> None:
-    """Download, merge, save and import the history."""
+    """Download, merge, save and import the history (command line).
+
+    Raises:
+        SystemExit: If ``--start`` is not before ``--end`` or the list of garages cannot be loaded.
+    """
     parser = argparse.ArgumentParser(description="Download historical occupancy of Zurich garages (ParkenDD).")
     parser.add_argument("--start", type=parse_day, help="first day YYYY-MM-DD (default: 12 months ago)")
     parser.add_argument("--end", type=parse_day, help="last day YYYY-MM-DD, inclusive (default: yesterday)")
