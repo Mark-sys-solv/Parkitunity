@@ -1,4 +1,4 @@
-"""All cities in one place: load the parking data of one city or of all of them.
+"""All cities in one place: the description of every city and the parking data of one city.
 
 AI citation: written with Claude Code (Anthropic) on 2026-12-03.
 
@@ -7,12 +7,11 @@ Usage::
     from src.data.cities import registry
 
     registry.load_city("basel")      # standard table (see base.COLUMNS) of one city
-    registry.load_cities()           # all live cities in one table
-    registry.sources()               # descriptions: name, licence, centre, ...
+    registry.get_source("basel")     # description: name, licence, centre, ...
 
-Every city is asked at most once per ``CITY_CACHE_TTL_S`` seconds. If one
+Every city is asked at most once per ``CITY_CACHE_TTL_S`` seconds. If a
 city's API fails (or its adapter has a bug), that city simply has no rows;
-the other cities still load.
+the app keeps running.
 
 To add a city: write an adapter with ``SOURCE`` and ``fetch()`` (see basel.py)
 and add it to ``ADAPTERS`` below.
@@ -24,7 +23,7 @@ import pandas as pd
 
 from src import config
 from src.data.cities import basel, bern, geneva, st_gallen, winterthur, zurich
-from src.data.cities.base import COLUMNS, LIVE, CitySource, empty_table
+from src.data.cities.base import CitySource, empty_table
 from src.data.http_utils import TimedCache
 
 logger = logging.getLogger(__name__)
@@ -42,26 +41,9 @@ ADAPTERS = {
 _CACHE = TimedCache(config.CITY_CACHE_TTL_S)
 
 
-def sources() -> list[CitySource]:
-    """Descriptions of all cities (live or not), in the order of ``ADAPTERS``."""
-    result = []
-    for adapter in ADAPTERS.values():
-        result.append(adapter.SOURCE)
-    return result
-
-
 def get_source(city: str) -> CitySource:
     """Description of one city, e.g. ``get_source("basel").center``. Raises KeyError for an unknown key."""
     return ADAPTERS[city].SOURCE
-
-
-def live_cities() -> list[str]:
-    """Keys of the cities with live data, e.g. ["zurich", "basel", ...]."""
-    keys = []
-    for source in sources():
-        if source.status == LIVE:
-            keys.append(source.key)
-    return keys
 
 
 def load_city(city: str) -> pd.DataFrame:
@@ -82,20 +64,6 @@ def load_city(city: str) -> pd.DataFrame:
     # Also an empty table is remembered: a failing API is asked again only after the cache time.
     _CACHE.put(city, table)
     return table.copy()
-
-
-def load_cities(cities: list[str] | None = None) -> pd.DataFrame:
-    """Standard table of several cities (default: all live cities) in one table."""
-    if cities is None:
-        cities = live_cities()
-    tables = []
-    for city in cities:
-        table = load_city(city)
-        if not table.empty:
-            tables.append(table)
-    if not tables:
-        return empty_table()
-    return pd.concat(tables, ignore_index=True)[COLUMNS]
 
 
 def clear_cache() -> None:

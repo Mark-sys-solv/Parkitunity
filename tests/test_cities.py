@@ -243,7 +243,7 @@ def test_bern_needs_permission_and_asks_no_api(monkeypatch: pytest.MonkeyPatch) 
     assert bern.SOURCE.status == base.PERMISSION_REQUIRED and bern.SOURCE.url == ""
     table = bern.fetch()
     assert table.empty and list(table.columns) == base.COLUMNS
-    assert "bern" not in registry.live_cities()
+    assert registry.get_source("bern").status != base.LIVE
 
 
 # --- failures ------------------------------------------------------------------------------------
@@ -274,7 +274,7 @@ def test_empty_answers_give_empty_tables(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_real_network_failure_is_handled() -> None:
     """The network is blocked in the tests (conftest): every adapter gives an empty table, no crash."""
-    for city in registry.live_cities():
+    for city in registry.ADAPTERS:
         assert registry.load_city(city).empty
 
 
@@ -318,9 +318,10 @@ def test_one_broken_city_does_not_stop_the_others(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(basel, "fetch", broken)
     answer(monkeypatch, st_gallen, load_fixture("cities/st_gallen.json"))
     answer(monkeypatch, geneva, load_fixture("cities/geneva.json"))
-    table = registry.load_cities(["basel", "st-gallen", "geneva"])
-    assert set(table["city"]) == {"st-gallen", "geneva"}
-    assert list(table.columns) == base.COLUMNS
+    broken_table = registry.load_city("basel")
+    assert broken_table.empty and list(broken_table.columns) == base.COLUMNS  # no crash, just no rows
+    assert set(registry.load_city("st-gallen")["city"]) == {"st-gallen"}
+    assert set(registry.load_city("geneva")["city"]) == {"geneva"}
 
 
 def test_each_city_is_asked_once_per_cache_time(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -344,9 +345,11 @@ def test_unknown_city_gives_an_empty_table() -> None:
 
 
 def test_sources_are_complete() -> None:
-    keys = [source.key for source in registry.sources()]
+    keys = list(registry.ADAPTERS)
     assert keys == ["zurich", "basel", "bern", "geneva", "st-gallen", "winterthur"]  # keys of the city selector
-    for source in registry.sources():
+    for key in keys:
+        source = registry.get_source(key)
+        assert source.key == key
         lat_min, lat_max, lon_min, lon_max = source.bounds
         assert lat_min < source.center[0] < lat_max and lon_min < source.center[1] < lon_max
         assert source.licence and source.attribution
@@ -427,7 +430,6 @@ def test_garages_of_another_city_and_lookup_by_id(monkeypatch: pytest.MonkeyPatc
     assert [g.id for g in basel_garages] == ["baselparkhauscity"]  # the others lack place, capacity or data
     assert garages.get_garage("baselparkhauscity").free_spots == 666
     assert garages.get_garage("baselparkhauscity").hourly_rate_chf == 3.0  # from data/garage_prices.csv
-    assert garages.city_of("baselparkhauscity") == "basel"
     assert garages.fetch_garages("bern") == []
 
 

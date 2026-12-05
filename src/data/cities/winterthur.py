@@ -111,8 +111,12 @@ def _coordinates(feature: ET.Element, values: dict[str, str]) -> tuple:
         pass  # no usable attributes: try the point
     for element in feature.iter():
         if _local_name(element.tag) == "pos" and element.text:
+            numbers = element.text.split()  # e.g. "2697123.4 1262456.7" -> ["2697123.4", "1262456.7"]
+            if len(numbers) != 2:
+                break
             try:
-                east, north = (float(number) for number in element.text.split())
+                east = float(numbers[0])
+                north = float(numbers[1])
             except ValueError:
                 break
             if east > 2_000_000 and north > 1_000_000:  # LV95 numbers look like this in Switzerland

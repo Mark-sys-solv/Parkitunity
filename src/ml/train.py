@@ -13,8 +13,8 @@ Steps (the Assignment 11 pattern):
 1. Build the table: one row per garage per 15 minutes, target ``free_in_1h``.
 2. Split by TIME, never randomly: oldest = train, next = validation, newest = test.
    (Rows 15 minutes apart are nearly identical - shuffling would leak the answer.)
-3. Train several models and compare them on the validation set with the MAE.
-4. Report only the best model, once, on the test set - next to the baseline
+3. Train k-NN with several values of k and compare them on the validation set with the MAE.
+4. Report only the best k, once, on the test set - next to the baseline
    "in 1 hour it will be the same as now".
 5. Repeat steps 2 to 4 for later arrivals (``LONG_HORIZONS_MIN``, e.g. 2, 3, 4
    and 6 hours ahead): one extra model per horizon, chosen the same way.
@@ -32,14 +32,11 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
-from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.inspection import permutation_importance
-from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import RobustScaler
-from sklearn.tree import DecisionTreeRegressor
 
 from src.config import (
     BASEL_MODEL_PATH,
@@ -62,6 +59,7 @@ MIN_TRAIN_ROWS = 1_000
 MIN_EVAL_ROWS = 200  # for validation and test
 SAMPLE_ROWS = 20_000  # rows used for the train MAE and the feature importance (to save time)
 BASELINE = "Baseline: same as now"
+K_VALUES = [3, 5, 10, 20, 50]  # the numbers of neighbours (k) we try
 
 # Per city: the model file, the folder of the report, the name and where the history comes from.
 # AI citation: the cities were added with Claude Code (Anthropic) on 2026-12-03.
@@ -75,23 +73,23 @@ CITY_SOURCES = {
 
 
 def make_models() -> dict:
-    """The models we compare. The numbers in the names are hyperparameters.
+    """The models we compare: k-NN with different numbers of neighbours (k).
 
-    Only k-NN and linear regression need scaling. ``make_pipeline`` puts the
-    scaler and the model together: the scaler is fitted on the same data as
-    the model, so on the training data only.
+    AI citation: changed to k-NN only with Claude Code (Anthropic) on 2026-12-05.
+
+    k-NN predicts the average of the k most similar rows of the training data.
+    k is the hyperparameter: a small k follows single rows closely (risk of
+    overfitting), a large k averages over many rows (smoother, but less exact).
+
+    k-NN measures distances between rows, so all features need the same scale
+    (otherwise "capacity", in the hundreds, would count more than "hour").
+    ``make_pipeline`` puts the scaler and the model together: the scaler is
+    fitted on the same data as the model, so on the training data only.
     """
-    return {
-        "Linear regression": make_pipeline(RobustScaler(), LinearRegression()),
-        "k-NN (k=5)": make_pipeline(RobustScaler(), KNeighborsRegressor(n_neighbors=5, n_jobs=-1)),
-        "k-NN (k=20)": make_pipeline(RobustScaler(), KNeighborsRegressor(n_neighbors=20, n_jobs=-1)),
-        "Decision tree (depth 5)": DecisionTreeRegressor(max_depth=5, random_state=42),
-        "Decision tree (depth 8)": DecisionTreeRegressor(max_depth=8, random_state=42),
-        "Decision tree (depth 12)": DecisionTreeRegressor(max_depth=12, random_state=42),
-        "Random forest (depth 8)": RandomForestRegressor(n_estimators=100, max_depth=8, random_state=42, n_jobs=-1),
-        "Random forest (depth 12)": RandomForestRegressor(n_estimators=100, max_depth=12, random_state=42, n_jobs=-1),
-        "Gradient boosting": GradientBoostingRegressor(random_state=42),
-    }
+    models = {}
+    for k in K_VALUES:
+        models[f"k-NN (k={k})"] = make_pipeline(RobustScaler(), KNeighborsRegressor(n_neighbors=k, n_jobs=-1))
+    return models
 
 
 def feature_columns(use_holiday: bool = False) -> list[str]:
@@ -154,8 +152,9 @@ def learn_fill_values(train: pd.DataFrame, columns: list[str]):
         A garage without a known capacity gets the largest number of free
         spaces we have seen there.
     """
-    per_garage = train.groupby("garage").agg(capacity=("capacity", "last"), most_free=("free", "max"))
-    capacities = per_garage["capacity"].fillna(per_garage["most_free"]).to_dict()
+    last_capacity = train.groupby("garage")["capacity"].last()  # per garage: its last known capacity
+    most_free = train.groupby("garage")["free"].max()  # per garage: the most free spaces ever seen
+    capacities = last_capacity.fillna(most_free).to_dict()
     medians = train[columns].median().to_dict()
     return capacities, medians
 

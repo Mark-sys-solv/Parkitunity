@@ -226,7 +226,9 @@ def summarize_garages(garages: pd.DataFrame) -> dict:
         occupied_percent = round((capacity - free) / capacity * 100)
 
     # Cheapest garage with free spaces and a known price; with the same price, the one with more space.
-    with_space = garages[(garages["free_now"] > 0) & garages["price_per_hour"].notna()]
+    has_space = garages["free_now"] > 0  # True/False for every garage
+    has_price = garages["price_per_hour"].notna()
+    with_space = garages[has_space & has_price]  # "&" means "and": both must be True
     cheapest = None
     if not with_space.empty:
         row = with_space.sort_values(["price_per_hour", "free_now"], ascending=[True, False]).iloc[0]

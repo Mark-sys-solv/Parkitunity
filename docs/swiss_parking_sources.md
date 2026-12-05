@@ -140,11 +140,10 @@ from known numbers; duplicates (same id) keep the newest row.
 
 ```python
 from src.data.cities import registry
-from src.data import garages
+from src.data import garages, geocoding
 from src.recommendation.candidates import build_candidates
 
 registry.load_city("basel")                        # standard table of one city
-registry.load_cities()                             # all live cities
 registry.get_source("st-gallen").center            # also .bounds, .nominatim_viewbox(), .licence, ...
 garages.fetch_garages("winterthur")                # Garage objects for the app
 build_candidates(start, destination, departure, city="geneva")   # ranking input; default city: Zurich
@@ -182,8 +181,8 @@ more than 72 hours are left out (Post Basel: 77 free all year and no capacity; R
 days in summer and again since 2026-10-30; Clarahuus: 0 free for weeks; Kunstmuseum: 12 days). 16,060 of
 138,318 rows were left out; 15 garages remain.
 
-Result (test weeks 2026-11-19 to 2026-12-02): k-NN (k=5) is off by **8.9 spaces** 1 hour ahead, the
-baseline "same as now" by 19.2; 2 / 3 / 4 / 6 hours ahead 13.1 / 16.2 / 18.5 / 22.1 against
+Result (test weeks 2026-11-19 to 2026-12-02): k-NN (k=3) is off by **8.8 spaces** 1 hour ahead, the
+baseline "same as now" by 19.2; 2 / 3 / 4 / 6 hours ahead 13.2 / 16.2 / 18.5 / 21.8 against
 36.4 / 52.2 / 67.5 / 95.8.
 
 **How it fits into the code.**

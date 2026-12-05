@@ -18,7 +18,6 @@ Checked on 2026-12-03:
 """
 
 import logging
-import re
 
 import pandas as pd
 
@@ -91,8 +90,22 @@ def _garage_id(attributes: dict) -> str | None:
     name = attributes.get("nom")
     if not name:
         return None
-    # Lower case, everything except letters and digits becomes "-": "Mont-Blanc" -> "mont-blanc".
-    return "geneva-" + re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-")
+    return "geneva-" + _slug(name)
+
+
+def _slug(name) -> str:
+    """Name as a short id: lower case, every other character becomes "-": "Mont-Blanc (P+R)" -> "mont-blanc-p-r".
+
+    Only the letters a-z and the digits 0-9 are kept. Several other characters in a
+    row give a single "-", and there is no "-" at the start or the end.
+    """
+    text = ""
+    for character in str(name).lower():
+        if "a" <= character <= "z" or "0" <= character <= "9":
+            text = text + character
+        elif not text.endswith("-"):
+            text = text + "-"
+    return text.strip("-")
 
 
 def _time(milliseconds) -> pd.Timestamp | None:

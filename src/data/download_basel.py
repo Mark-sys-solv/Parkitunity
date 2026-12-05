@@ -104,10 +104,19 @@ def drop_stuck_values(history: pd.DataFrame, max_values: int = STUCK_VALUES) -> 
     parts = []
     for garage_id, rows in history.groupby("garage_id"):
         rows = rows.sort_values("timestamp")
-        # A new block starts whenever the value changes: 5 5 5 7 7 -> blocks 1 1 1 2 2.
-        block = (rows["free"] != rows["free"].shift()).cumsum()
-        block_size = rows.groupby(block)["free"].transform("size")  # length of the block of each row
-        parts.append(rows[block_size <= max_values])
+        values = list(rows["free"])
+        keep = []  # True or False for every row, in the same order as "values"
+        start = 0
+        while start < len(values):
+            # A run is a block of equal values in a row, e.g. 5 5 5 in 5 5 5 7 7.
+            end = start + 1
+            while end < len(values) and values[end] == values[start]:
+                end = end + 1
+            run_length = end - start
+            for i in range(run_length):
+                keep.append(run_length <= max_values)
+            start = end  # the next run starts where this one ended
+        parts.append(rows[keep])
     if not parts:
         return history
     return pd.concat(parts)

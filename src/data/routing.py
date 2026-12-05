@@ -131,18 +131,6 @@ def _ask_openrouteservice(start: tuple, targets: list) -> list | None:
     return drives
 
 
-def get_drive_time(origin, destination) -> float:
-    """Driving time in minutes from ``origin`` to ``destination``."""
-    km, minutes = get_drives(origin, [destination])[0]
-    return minutes
-
-
-def get_drive_distance_km(origin, destination) -> float:
-    """Driving distance in km from ``origin`` to ``destination``."""
-    km, minutes = get_drives(origin, [destination])[0]
-    return km
-
-
 def get_walking_time(origin, destination) -> int:
     """Estimated walking time in whole minutes, rounded up (e.g. garage -> destination).
 

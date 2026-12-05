@@ -132,7 +132,9 @@ def forecast_chart(curve: pd.DataFrame, free_now: int | None, arrival: pd.Timest
             label.mark_text(color=theme.colors()["on_status"], fontWeight="bold", fontSize=13, lineBreak="\n", lineHeight=17,
                             align="center", baseline="middle", dx=shift, dy=-8).encode(text="label:N"),
         ]
-    return alt.layer(*layers).properties(height=CHART_HEIGHT_PX).configure_view(strokeWidth=0), visible
+    chart = alt.LayerChart(layer=layers)  # all layers in one chart, drawn on top of each other
+    chart = chart.properties(height=CHART_HEIGHT_PX).configure_view(strokeWidth=0)
+    return chart, visible
 
 
 def spots_text(free: int) -> str:
@@ -221,16 +223,17 @@ def render_forecast(garages: dict[str, dict], city: str = cities.DEFAULT_CITY) -
                 icon=":material/info:")
     info_col, chart_col = st.columns([1, 2.1], gap="large")
 
-    def garage_label(garage_id: str) -> str:
-        """Text shown in the dropdown for a garage id."""
-        return backend.display_name(garages[garage_id]["name"], garage_id)
+    # Text of every garage in the dropdown, e.g. "zuerichparkhausjelmoli" -> "Parkhaus Jelmoli".
+    labels = {}
+    for garage_id in garages:
+        labels[garage_id] = backend.display_name(garages[garage_id]["name"], garage_id)
 
     with info_col:
         selected_id = st.selectbox(
             tr("Parkhaus", "Car park"),
             options=list(garages),
             key="selected_garage",  # the choice is written back to the session state
-            format_func=garage_label,
+            format_func=labels.get,  # Streamlit shows labels.get(garage_id) instead of the bare id
         )
     garage = garages[selected_id]
     free_at_arrival = int(garage["free_at_arrival"])

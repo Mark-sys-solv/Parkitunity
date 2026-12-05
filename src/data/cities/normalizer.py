@@ -18,6 +18,11 @@ every city:
    look like live data. Missing data never becomes 0.
 8. The occupancy rate is calculated only when occupied and total are both known.
 9. Duplicates (the same garage id twice) are removed; the newest row is kept.
+
+Reading the pandas code: a comparison like ``table["total_spaces"] == 0`` gives one
+True/False per row (a "mask"), and ``table[mask]`` keeps only the rows with True.
+Masks are combined with ``&`` (and), ``|`` (or) and ``~`` (not), e.g. ``~inside & ~swapped``
+means "neither inside Switzerland nor swapped".
 """
 
 import logging

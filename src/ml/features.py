@@ -66,7 +66,9 @@ def build_table(history: pd.DataFrame, extra_horizons_min: list[int] | None = No
         # The last measurement in every 15-minute slot. Empty slots stay as NaN rows, so
         # "4 rows later" is always exactly 1 hour later, even next to a data gap. (Basel's
         # history has one value per hour, so only every 4th slot is filled there.)
-        slots = rows.set_index("timestamp")[["free_spots", "capacity"]].astype(float).resample(FREQ).last()
+        slots = rows.set_index("timestamp")  # the time becomes the row label
+        slots = slots[["free_spots", "capacity"]].astype(float)
+        slots = slots.resample(FREQ).last()  # one row per 15 minutes: the last value in it
         part = pd.DataFrame({
             "time": slots.index.tz_convert(ZURICH_TZ),
             "garage": garage,

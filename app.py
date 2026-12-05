@@ -113,8 +113,9 @@ else:
         candidates = backend.candidates(destination.lat, destination.lon, departure.isoformat(), origin_lat, origin_lon,
                                         city)
 # Garages above the price limit are not ranked; they are only shown in grey.
-too_expensive = candidates["price_per_hour"] > inputs["max_price_chf"]
-ranking = rank_garages(candidates[~too_expensive], priority, inputs["max_walk_min"], inputs["enough_spots"])
+too_expensive = candidates["price_per_hour"] > inputs["max_price_chf"]  # True/False for every garage
+affordable = candidates[~too_expensive]  # "~" means "not": keep the garages that are not too expensive
+ranking = rank_garages(affordable, priority, inputs["max_walk_min"], inputs["enough_spots"])
 st.session_state["ranking"] = ranking
 best = best_garage(ranking)
 best_id = None

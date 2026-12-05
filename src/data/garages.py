@@ -53,11 +53,6 @@ def get_garage(garage_id: str) -> Garage | None:
     return None
 
 
-def city_of(garage_id: str) -> str:
-    """City key of a garage that was loaded before (Zurich if it is unknown)."""
-    return _CITY_OF_GARAGE.get(garage_id, "zurich")
-
-
 def to_garages(table: pd.DataFrame) -> list[Garage]:
     """Standard table (``cities.base.COLUMNS``) -> ``Garage`` objects for the app.
 
@@ -70,7 +65,11 @@ def to_garages(table: pd.DataFrame) -> list[Garage]:
     skipped = []
     for row in table.to_dict("records"):
         needed = [row["latitude"], row["longitude"], row["total_spaces"], row["available_spaces"]]
-        if any(pd.isna(value) for value in needed):
+        something_missing = False
+        for value in needed:
+            if pd.isna(value):
+                something_missing = True
+        if something_missing:
             skipped.append(row["garage_name"])
             continue
         free = int(row["available_spaces"])

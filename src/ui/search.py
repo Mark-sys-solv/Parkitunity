@@ -65,14 +65,19 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
     departure = datetime.combine(
         st.session_state["departure_date"], st.session_state["departure_clock"], tzinfo=backend.TZ
     )
+    # Address search for the last submitted texts; problems are shown right below the search bar.
+    with st.container(key="search_messages"):
+        origin = _find("origin_query", tr("Bitte gib einen Startpunkt ein.", "Please enter a start point."), city)
+        destination = _find("destination_query", tr("Bitte gib ein Ziel ein.", "Please enter a destination."), city)
     return {
         "origin_query": st.session_state["origin_query"],
         "destination_query": st.session_state["destination_query"],
         "origin": origin,
         "destination": destination,
         "departure_time": departure,
-        **options,
     }
+    inputs.update(options)  # add the keys of the options (max_price_chf, max_walk_min, parking_hours, ...)
+    return inputs
 
 
 def _render_trip_form() -> None:
@@ -82,9 +87,12 @@ def _render_trip_form() -> None:
             [3, 3, 1.6, 1.2, 1.5], vertical_alignment="bottom"
         )
         # Coordinates also work, e.g. "47.3697, 8.5391" (that is what a click on the map fills in).
-        hint = tr("Adresse, Ort oder Koordinaten", "Address, place or coordinates")
-        origin_col.text_input(tr("Von", "From"), key="origin_query", placeholder=hint)
-        destination_col.text_input(tr("Nach", "To"), key="destination_query", placeholder=hint)
+        # The hint avoids words like "Adresse"/"Address"/"Ort": Safari sees them and offers
+        # to fill in your contact card. autocomplete="off" stops the old browser suggestions.
+        hint = tr("z. B. Bahnhof oder Koordinaten", "e.g. train station or coordinates")
+        origin_col.text_input(tr("Von", "From"), key="origin_query", placeholder=hint, autocomplete="off")
+        destination_col.text_input(tr("Nach", "To"), key="destination_query", placeholder=hint,
+                                   autocomplete="off")
         date_col.date_input(tr("Datum", "Date"), key="departure_date", format="DD.MM.YYYY")
         time_col.time_input(tr("Abfahrt", "Departure"), key="departure_clock", step=timedelta(minutes=5))
         button_col.form_submit_button(tr("Parkplatz finden", "Find parking"), key=SUBMIT_KEY, type="primary",

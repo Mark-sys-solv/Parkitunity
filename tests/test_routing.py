@@ -22,14 +22,15 @@ def test_haversine_distance_is_plausible() -> None:
 
 def test_drive_time_formula() -> None:
     expected = routing.haversine_km(HB, PARADEPLATZ) * 1.4 / 25 * 60
-    assert routing.get_drive_time(HB, PARADEPLATZ) == pytest.approx(expected)
-    assert routing.get_drive_time(HB, HB) == 0
+    [(km, minutes), (same_km, same_minutes)] = routing.get_drives(HB, [PARADEPLATZ, HB])
+    assert minutes == pytest.approx(expected)
+    assert same_minutes == 0
     assert routing.is_estimate()  # the tests run without an API key
 
 
 def test_accepts_location_and_tuple() -> None:
-    assert routing.get_drive_time(Location(*HB), Location(*PARADEPLATZ)) == pytest.approx(
-        routing.get_drive_time(HB, PARADEPLATZ)
+    assert routing.get_drives(Location(*HB), [Location(*PARADEPLATZ)])[0] == pytest.approx(
+        routing.get_drives(HB, [PARADEPLATZ])[0]
     )
 
 
@@ -78,4 +79,3 @@ def test_ors_failure_falls_back_to_the_estimate(monkeypatch: pytest.MonkeyPatch)
 
     monkeypatch.setattr(routing, "post_json", api_down)
     assert routing.get_drives(HB, [PARADEPLATZ]) == [routing.estimate_drive(HB, PARADEPLATZ)]
-    assert routing.get_drive_time(HB, PARADEPLATZ) == pytest.approx(routing.estimate_drive(HB, PARADEPLATZ)[1])

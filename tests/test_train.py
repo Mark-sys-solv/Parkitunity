@@ -4,8 +4,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 import pytest
-from sklearn.linear_model import LinearRegression
-from sklearn.tree import DecisionTreeRegressor
+from sklearn.neighbors import KNeighborsRegressor
 
 from notebooks import generate_synthetic_data as gen
 from src.data import database
@@ -17,9 +16,10 @@ GARAGES = ["zuerichparkhausjelmoli", "zuerichparkhaushardauii", "zuerichparkhaus
 
 
 def tiny_models() -> dict:
+    """Two small k-NN models, so the tests run fast."""
     return {
-        "Linear regression": LinearRegression(),
-        "Decision tree": DecisionTreeRegressor(max_depth=8, random_state=0),
+        "k-NN (k=3)": KNeighborsRegressor(n_neighbors=3),
+        "k-NN (k=10)": KNeighborsRegressor(n_neighbors=10),
     }
 
 
@@ -45,9 +45,13 @@ def test_split_by_time(dataset: pd.DataFrame) -> None:
     assert (test["time"].max() - test["time"].min()).days == 14
 
 
-def test_at_least_five_kinds_of_models() -> None:
-    kinds = {name.split(" (")[0] for name in train.make_models()}
-    assert kinds == {"Linear regression", "k-NN", "Decision tree", "Random forest", "Gradient boosting"}
+def test_only_knn_models_with_different_k() -> None:
+    models = train.make_models()
+    assert list(models) == [f"k-NN (k={k})" for k in train.K_VALUES]
+    for model in models.values():
+        assert isinstance(model[-1], KNeighborsRegressor)  # model[-1]: the last step of the pipeline
+    neighbours = [model[-1].n_neighbors for model in models.values()]
+    assert neighbours == train.K_VALUES
 
 
 def test_feature_columns() -> None:
