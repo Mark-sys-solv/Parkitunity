@@ -65,11 +65,8 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
     departure = datetime.combine(
         st.session_state["departure_date"], st.session_state["departure_clock"], tzinfo=backend.TZ
     )
-    # Address search for the last submitted texts; problems are shown right below the search bar.
-    with st.container(key="search_messages"):
-        origin = _find("origin_query", tr("Bitte gib einen Startpunkt ein.", "Please enter a start point."), city)
-        destination = _find("destination_query", tr("Bitte gib ein Ziel ein.", "Please enter a destination."), city)
-    return {
+    # origin and destination were already looked up above (_lookup) and shown in the status line.
+    inputs = {
         "origin_query": st.session_state["origin_query"],
         "destination_query": st.session_state["destination_query"],
         "origin": origin,
