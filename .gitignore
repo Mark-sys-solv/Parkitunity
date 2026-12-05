@@ -8,9 +8,7 @@ data/raw/
 data/processed/
 data/garages.csv
 
-# Trained models (~12 MB, retrain with `python -m src.ml.train`)
-models/*.pkl
-models/*.pkl.gz
+# Trained models (models/*.pkl) are in git on purpose, so every user gets the ML forecast.
 
 # Python
 __pycache__/

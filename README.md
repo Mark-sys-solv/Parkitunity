@@ -80,7 +80,7 @@ from, so their numbers are the current occupancy, and the page says so wherever 
 forecast: the hero ("There is no ML forecast here yet"), a note above the cards and "free now" on them, the
 forecast tab and its legend, the map info, the table column "Free now (no ML)" and the footer. Which city has
 a model is checked on the model file itself (`cities.has_forecast` → `predict.has_model`): a city whose model
-was not trained on this computer is labelled the same way. Zurich, Basel and St. Gallen have real hourly prices; Winterthur and Geneva
+file is missing or cannot be loaded is labelled the same way. Zurich, Basel and St. Gallen have real hourly prices; Winterthur and Geneva
 show "–" (see "Hourly prices" below).
 
 **City photos**: `static/cities/<city>.jpg`, one per city, from Wikimedia Commons under Creative Commons
@@ -197,8 +197,10 @@ PARKITUNITY_DB_PATH=data/synthetic.db streamlit run app.py   # app shows a "synt
 The data is split **by time** (train = oldest, validation = 2 weeks, test = newest 2 weeks; never
 shuffled). Five kinds of scikit-learn regressors are compared on the validation set by MAE; only the
 best one is tested, once, next to the baseline "same as now". The tested model is saved with `joblib`
-to `models/` (git-ignored, training takes about 1 min), the report to `docs/`. `joblib` is installed
-together with scikit-learn.
+to `models/` (training takes about 1 min), the report to `docs/`. `joblib` is installed
+together with scikit-learn. The trained files are in git, so every user gets the forecast without
+training. They only load reliably with the scikit-learn version pinned in `requirements.txt`: after
+retraining with another version, update the pin and commit the new files.
 
 **Later arrivals:** `train.py` also trains one extra model each for 2, 3, 4 and 6 hours ahead
 (`LONG_HORIZONS_MIN` in `src/config.py`), chosen and tested the same way (training then takes a few
@@ -261,7 +263,7 @@ src/data/               External APIs, SQLite database, history download
 src/ml/                 Features, training, prediction
 src/recommendation/     Garage ranking, car vs. transit comparison
 src/ui/                 Navigation, search bar, map, cards, charts
-models/                 Trained model files (model.pkl, model_basel.pkl, not in git)
+models/                 Trained model files (model.pkl, model_basel.pkl, in git)
 data/                   SQLite database parkitunity.db (not in git)
 notebooks/              Generator for synthetic test data
 tests/                  Tests
