@@ -132,8 +132,9 @@ def test_candidates_columns_and_values(calls: dict) -> None:
     assert list(table.columns) == COLUMNS
     near = table.iloc[0]
     assert (near["garage_id"], near["capacity"], near["free_now"], near["free_at_arrival"]) == ("near", 300, 111, 77)
-    assert near["drive_min"] == routing.get_drive_time(START, GARAGES[0].location) > 0
-    assert near["drive_km"] == routing.get_drive_distance_km(START, GARAGES[0].location)
+    drive_km, drive_min = routing.get_drives(START, [GARAGES[0].location])[0]
+    assert near["drive_min"] == drive_min > 0
+    assert near["drive_km"] == drive_km
     assert near["arrival_time"] == departure + timedelta(minutes=near["drive_min"])
     assert calls["near"] == near["arrival_time"]  # forecast for the arrival at THIS garage
     # About 200 m: 0.2 km x 1.3 / 4.5 km/h = 3.5 min -> rounded up.

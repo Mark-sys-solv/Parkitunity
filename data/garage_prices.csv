@@ -1,0 +1,68 @@
+city,garage_id,garage_name,first_hour_chf,note,source_url
+zurich,zuerichparkhausaccu,Accu,2.00,"bis 60 Min.",https://parkleitsystem.ch/parkhaeuser/accu/
+zurich,zuerichparkhausalbisriederplatz,Albisriederplatz,2.00,,https://parkleitsystem.ch/parkhaeuser/albisriederplatz/
+zurich,zuerichparkhausbleicherweg,Bleicherweg,4.00,"2 h = 9.00 (rising)",https://parkleitsystem.ch/parkhaeuser/bleicherweg/
+zurich,zuerichparkhauscentereleven,Center Eleven,2.00,"bis 60 Min.",https://parkleitsystem.ch/parkhaeuser/center-eleven/
+zurich,zuerichparkhauscityparking,City Parking,4.00,"2.00 per 30 min",https://parkleitsystem.ch/parkhaeuser/city-parking/
+zurich,zuerichparkhauscityport,Cityport,2.00,"bis 60 Min.",https://parkleitsystem.ch/parkhaeuser/cityport-2/
+zurich,zuerichparkhauscrowneplaza,Crowne Plaza,3.00,"2 h = 7.00",https://parkleitsystem.ch/parkhaeuser/crowne-plaza/
+zurich,zuerichparkhausdorflinde,Dorflinde,1.50,,https://parkleitsystem.ch/parkhaeuser/parkhaus-dorflinde/
+zurich,zuerichparkhausfeldegg,Feldegg,2.50,,https://parkleitsystem.ch/parkhaeuser/parkhaus-feldegg/
+zurich,zuerichparkhausglobus,Globus,3.50,"2 h = 7.00",https://parkleitsystem.ch/parkhaeuser/globus/
+zurich,zuerichparkhaushafenenge,Hafen Enge,4.00,,https://parkleitsystem.ch/parkhaeuser/hafen-enge/
+zurich,zuerichparkhaushardauii,Hardau II,1.50,,https://parkleitsystem.ch/parkhaeuser/parkhaus-hardau-ii/
+zurich,zuerichparkhaushauptbahnhof,Hauptbahnhof,4.00,,https://parkleitsystem.ch/parkhaeuser/parkhaus-hauptbahnhof/
+zurich,zuerichparkhaushelvetiaplatz,Helvetiaplatz,4.00,,https://parkleitsystem.ch/parkhaeuser/parkhaus-helvetiaplatz/
+zurich,zuerichparkhaushohepromenade,Hohe Promenade,4.00,,https://parkleitsystem.ch/parkhaeuser/parkhaus-hohe-promenade/
+zurich,zuerichparkhausjelmoli,Jelmoli,3.00,"2 h = 7.00",https://parkleitsystem.ch/parkhaeuser/jelmoli/
+zurich,zuerichparkhausjungholz,Jungholz,2.00,"bis 60 Min.",https://parkleitsystem.ch/parkhaeuser/jungholz/
+zurich,zuerichparkhausmaxbillplatz,Max-Bill-Platz,2.00,"bis 60 Min.",https://parkleitsystem.ch/parkhaeuser/max-bill-platz/
+zurich,zuerichparkhausmessezuerichag,Messe Zürich AG,2.00,"1.00 per 30 min",https://parkleitsystem.ch/parkhaeuser/parkhaus-messe-zuerich/
+zurich,zuerichparkhausnordhaus,Nordhaus,2.00,"3.00/h after 2 h",https://parkleitsystem.ch/parkhaeuser/nordhaus/
+zurich,zuerichparkhausoctavo,Octavo,2.00,"bis 60 Min.",https://parkleitsystem.ch/parkhaeuser/octavo/
+zurich,zuerichparkhausopéra,Opéra,4.00,"2.00 per 30 min",https://parkleitsystem.ch/parkhaeuser/opera/
+zurich,zuerichparkhauspwest,P West,2.00,,https://parkleitsystem.ch/parkhaeuser/p-west/
+zurich,zuerichparkhausparkhyatt,Park Hyatt,4.00,"2 h = 10.00",https://parkleitsystem.ch/parkhaeuser/park-hyatt/
+zurich,zuerichparkhausparkside,Parkside,2.00,"bis 60 Min.",https://parkleitsystem.ch/parkhaeuser/parkside/
+zurich,zuerichparkhauspfingstweid,Pfingstweid,4.00,,https://parkleitsystem.ch/parkhaeuser/pfingstweid/
+zurich,zuerichpuls5parkgarage,Puls 5 Parkgarage,3.00,,https://parkleitsystem.ch/parkhaeuser/puls-5/
+zurich,zuerichparkhausstampfenbach,Stampfenbach,3.50,"06-22 h",https://parkleitsystem.ch/parkhaeuser/stampfenbach/
+zurich,zuerichparkhaustalgarten,Talgarten,4.00,"2.00 per 30 min",https://parkleitsystem.ch/parkhaeuser/talgarten/
+zurich,zuerichparkplatztheater11,Theater 11,3.00,,https://parkleitsystem.ch/parkhaeuser/theater-11/
+zurich,zuerichparkhaususznord,USZ Nord,4.00,,https://parkleitsystem.ch/parkhaeuser/usz-nord/
+zurich,zuerichparkplatzuszsued,USZ Süd,4.00,,https://parkleitsystem.ch/parkhaeuser/usz-sued/
+zurich,zuerichparkhausuniirchel,Uni Irchel,3.50,,https://parkleitsystem.ch/parkhaeuser/uni-irchel/
+zurich,zuerichparkhausurania,Urania,4.00,,https://parkleitsystem.ch/parkhaeuser/parkhaus-urania/
+zurich,zuerichparkhausutoquai,Utoquai,4.00,"2.00 per 30 min",https://parkleitsystem.ch/parkhaeuser/utoquai/
+zurich,zuerichparkhauszueri11shopping,Züri 11 Shopping,2.00,,https://parkleitsystem.ch/parkhaeuser/zueri11-shopping/
+zurich,zuerichparkhauszuerichhorn,Zürichhorn,3.00,,https://parkleitsystem.ch/parkhaeuser/parkhaus-zuerichhorn/
+basel,baselparkhausaeschen,Parkhaus Aeschen,3.00,"Mo-Sa 06-23 h",https://www.parkleitsystem-basel.ch/parkhaus/aeschen
+basel,baselparkhausanfos,Parkhaus Anfos,2.50,,https://www.parkleitsystem-basel.ch/parkhaus/anfos
+basel,baselparkhausbadbahnhof,Parkhaus Bad. Bahnhof,2.80,"1.50 first 30 min + 1.30",https://www.parkleitsystem-basel.ch/parkhaus/badbahnhof
+basel,baselparkhausbahnhofsued,Parkhaus Bahnhof Süd,2.50,,https://www.parkleitsystem-basel.ch/parkhaus/bahnhofsued
+basel,baselparkhauscentralbahn,Parkhaus Centralbahn,,"unclear: P1 CHF 3.50 'je angefangene 30 Minuten' (= 7.00/h?)",https://www.parkleitsystem-basel.ch/parkhaus/centralbahn
+basel,baselparkhauscity,Parkhaus City,3.00,"Mo-Sa 08-19 h",https://www.parkleitsystem-basel.ch/parkhaus/city
+basel,baselparkhausclarahuus,Parkhaus Clarahuus,2.00,,https://www.parkleitsystem-basel.ch/parkhaus/clarahuus
+basel,baselparkhausclaramatte,Parkhaus Claramatte,3.00,"1.50 per 30 min",https://www.parkleitsystem-basel.ch/parkhaus/claramatte
+basel,baselparkhauselisabethen,Parkhaus Elisabethen,3.00,"Mo-Sa 08-19 h",https://www.parkleitsystem-basel.ch/parkhaus/elisabethen
+basel,baselparkhauseurope,Parkhaus Europe,3.00,,https://www.parkleitsystem-basel.ch/parkhaus/europe
+basel,baselparkhauskunstmuseum,Parkhaus Kunstmuseum,3.00,,https://www.parkleitsystem-basel.ch/parkhaus/kunstmuseum
+basel,baselparkhausmesse,Parkhaus Messe,,"no tariff on the page",https://www.parkleitsystem-basel.ch/parkhaus/messe
+basel,baselparkhauspostbasel,Parkhaus Post Basel,3.50,,https://www.parkleitsystem-basel.ch/parkhaus/postbasel
+basel,baselparkhausrebgasse,Parkhaus Rebgasse,3.50,"Mo-Fr; Sa 4.00",https://www.parkleitsystem-basel.ch/parkhaus/rebgasse
+basel,baselparkhaussteinen,Parkhaus Steinen,3.00,,https://www.parkleitsystem-basel.ch/parkhaus/steinen
+basel,baselparkhausstorchen,Parkhaus Storchen,4.00,,https://www.parkleitsystem-basel.ch/parkhaus/storchen
+st-gallen,stgallen-24,Cityparking Bahnhof,2.60,"normal tariff, 3rd/4th basement",https://www.pls-sg.ch/parkraeume/parking/bahnhof
+st-gallen,stgallen-44,Cityparking Brühltor,2.00,"Sa/events 2.40",https://www.pls-sg.ch/parkraeume/bruehltor
+st-gallen,stgallen-42,Cityparking Burggraben,2.00,"Sa/events 2.40",https://www.pls-sg.ch/parkraeume/burggraben
+st-gallen,stgallen-51,Cityparking Stadtpark/AZSG,1.60,,https://www.pls-sg.ch/parkraeume/stadtparkazsg
+st-gallen,stgallen-32,Parkgarage Raiffeisenzentrum,2.00,,https://www.pls-sg.ch/parkraeume/raiffeisen
+st-gallen,stgallen-central,Parkhaus Central,,"not on pls-sg.ch",
+st-gallen,stgallen-33,Parkhaus Einstein,2.50,,https://www.pls-sg.ch/parkraeume/einstein
+st-gallen,stgallen-25,Parkhaus Kreuzbleiche,1.50,,https://www.pls-sg.ch/parkraeume/kreuzbleiche
+st-gallen,stgallen-23,Parkhaus Manor,2.50,,https://www.pls-sg.ch/parkraeume/manor
+st-gallen,stgallen-21,Parkhaus Neumarkt,3.00,"1.50 per 30 min",https://www.pls-sg.ch/parkraeume/neumarkt
+st-gallen,stgallen-31,Parkhaus Oberer Graben,2.00,,https://www.pls-sg.ch/parkraeume/oberer-graben
+st-gallen,stgallen-22,Parkhaus Rathaus,2.40,,https://www.pls-sg.ch/parkraeume/rathaus
+st-gallen,stgallen-43,Parkhaus Spisertor,,"page shows only max. CHF 30/day",https://www.pls-sg.ch/parkraeume/spisertor
+st-gallen,stgallen-52,Parkplatz Spelteriniplatz,2.50,,https://www.pls-sg.ch/parkraeume/spelteriniplatz

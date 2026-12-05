@@ -1,0 +1,86 @@
+{
+ "total_count": 4,
+ "results": [
+  {
+   "title": "Parkhaus",
+   "published": "2026-11-27T13:06:00+00:00",
+   "free": 0,
+   "total": null,
+   "anteil_frei": null,
+   "auslastung": null,
+   "auslastung_prozent": null,
+   "link": "https://www.parkleitsystem-basel.ch/parkhaus/",
+   "geo_point_2d": null,
+   "name": null,
+   "id2": null,
+   "id": "baselparkhaus",
+   "status": null,
+   "last_downloaded": "2026-11-27T13:06:04+00:00",
+   "address": null,
+   "lot_type": null
+  },
+  {
+   "title": "Parkhaus City",
+   "published": "2026-12-03T18:27:00+00:00",
+   "free": 666,
+   "total": 1114,
+   "anteil_frei": 0.5978456014362658,
+   "auslastung": 0.40215439856373425,
+   "auslastung_prozent": 40,
+   "link": "https://www.parkleitsystem-basel.ch/parkhaus/city",
+   "geo_point_2d": {
+    "lon": 7.5824076,
+    "lat": 47.561101
+   },
+   "name": "City",
+   "id2": "city",
+   "id": "baselparkhauscity",
+   "status": "offen",
+   "last_downloaded": "2026-12-03T18:27:04+00:00",
+   "address": "Schanzenstrasse 48",
+   "lot_type": "Parkhaus"
+  },
+  {
+   "title": "Parkhaus Messe",
+   "published": "2026-11-18T12:46:00+00:00",
+   "free": 0,
+   "total": 727,
+   "anteil_frei": 0.0,
+   "auslastung": 1.0,
+   "auslastung_prozent": 100,
+   "link": "https://www.parkleitsystem-basel.ch/parkhaus/messe",
+   "geo_point_2d": {
+    "lon": 7.602175,
+    "lat": 47.563241
+   },
+   "name": "Messe",
+   "id2": "messe",
+   "id": "baselparkhausmesse",
+   "status": "zu",
+   "last_downloaded": "2026-11-18T12:46:04+00:00",
+   "address": "Riehenstrasse 101",
+   "lot_type": "Parkhaus"
+  },
+  {
+   "title": "Parkhaus Post Basel",
+   "published": "2026-12-03T18:27:00+00:00",
+   "free": 77,
+   "total": null,
+   "anteil_frei": null,
+   "auslastung": null,
+   "auslastung_prozent": null,
+   "link": "https://www.parkleitsystem-basel.ch/parkhaus/postbasel",
+   "geo_point_2d": {
+    "lon": 7.5929374,
+    "lat": 47.5468617
+   },
+   "name": "Post Basel",
+   "id2": "postbasel",
+   "id": "baselparkhauspostbasel",
+   "status": "offen",
+   "last_downloaded": "2026-12-03T18:27:04+00:00",
+   "address": "Gartenstrasse 143",
+   "lot_type": "Parkhaus"
+  }
+ ]
+}

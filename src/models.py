@@ -1,13 +1,19 @@
-"""Shared data types used as the contract between modules."""
+"""Shared data types that the modules pass to each other.
 
-from __future__ import annotations
+- ``Location`` and ``Garage`` are dataclasses: small classes that only hold
+  values. ``@dataclass`` writes the ``__init__`` method for us, so
+  ``Location(47.37, 8.54)`` simply stores lat and lon.
+- ``CarOption``, ``TransitOption`` and ``ModeComparison`` are normal
+  dictionaries. The ``TypedDict`` classes only describe which keys such a
+  dictionary has (for the reader and the editor); at runtime they are plain dicts.
+"""
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal, TypedDict
+from typing import TypedDict
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True)  # frozen: the values cannot be changed after creation
 class Location:
     """A geographic point, optionally with a human-readable name."""
 
@@ -44,13 +50,12 @@ class TransitOption(TypedDict):
     available: bool  # False: API down or no connection found
     total_min: int | None  # waiting for the first departure + travel time, one way
     wait_min: int | None
-    cost_chf: float | None  # tickets there and back
-    transfers: int | None
+    transfers: int | None  # no price: the app compares only the travel time
 
 
 class ModeComparison(TypedDict):
-    """Return type of ``recommendation.mode_compare.compare_modes``."""
+    """Result of ``recommendation.mode_compare.compare_modes``."""
 
     car: CarOption
     transit: TransitOption
-    recommendation: Literal["car", "transit"] | None  # None: tie or an option is missing
+    recommendation: str | None  # "car", "transit", or None (tie or an option is missing)

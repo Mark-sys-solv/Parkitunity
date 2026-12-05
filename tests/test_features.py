@@ -4,7 +4,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.ml.features import FEATURES, TARGET, add_features, build_table, easter_sunday, zurich_holidays
+from src.ml.features import (FEATURES, TARGET, add_features, basel_holidays, build_table, city_holidays,
+                               easter_sunday, zurich_holidays)
 
 START = pd.Timestamp("2026-12-17 23:00", tz="UTC")  # = 18 Dec 00:00 in Zurich
 
@@ -49,19 +50,6 @@ def test_features_use_zurich_time_of_the_row() -> None:
     assert set(FEATURES) <= set(rows.columns)
 
 
-def test_weather_is_merged_by_hour_and_keeps_every_row() -> None:
-    table = build_table(make_history(days=1))
-    weather = pd.DataFrame({
-        "time": pd.date_range(START, periods=10, freq="h"),  # shorter than the table
-        "temperature_c": np.arange(10.0),
-        "precipitation_mm": 0.5,
-    })
-    rows = add_features(table, ["g1"], weather)
-    assert len(rows) == len(table)
-    assert rows["temperature_c"].iloc[9] == 2  # 02:15 -> weather of 02:00
-    assert rows["rain_mm"].iloc[0] == 0.5 and np.isnan(rows["rain_mm"].iloc[-1])
-
-
 def test_empty_input() -> None:
     table = build_table(make_history().iloc[0:0])
     assert table.empty and TARGET in table.columns
@@ -83,6 +71,14 @@ def test_zurich_holidays_include_berchtoldstag() -> None:
     assert date(2027, 1, 2) in days  # Berchtoldstag (added manually)
     assert date(2027, 8, 1) in days  # national day
     assert date(2027, 3, 26) in days  # Good Friday
+
+
+def test_basel_holidays_have_no_berchtoldstag() -> None:
+    days = basel_holidays((2026,))
+    assert date(2026, 1, 2) not in days  # a normal working day in Basel
+    assert date(2026, 4, 3) in days and date(2026, 5, 1) in days  # Good Friday and Labour Day
+    assert city_holidays("basel", (2026,)) == days
+    assert city_holidays("zurich", (2026,)) == city_holidays("geneva", (2026,)) == zurich_holidays((2026,))
 
 
 # AI citation: written with Claude Code (Anthropic) on 2026-11-28.

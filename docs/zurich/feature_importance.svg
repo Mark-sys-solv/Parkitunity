@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="690" height="240" font-family="sans-serif" font-size="12">
+<rect width="690" height="240" fill="#fcfcfb"/>
+<text x="10" y="26" font-size="16" font-weight="bold" fill="#0b0b0b">What the model looks at</text>
+<text x="10" y="46" fill="#52514e">Zurich: k-NN (k=10), forecast 60 min ahead, validation set · real data</text>
+<text x="192" y="82" text-anchor="end" fill="#52514e">Free spaces now</text>
+<rect x="200" y="70" width="420.0" height="16" rx="3" fill="#2a78d6"/>
+<text x="626.0" y="82" fill="#52514e">+108</text>
+<text x="192" y="108" text-anchor="end" fill="#52514e">Capacity</text>
+<rect x="200" y="96" width="122.0" height="16" rx="3" fill="#2a78d6"/>
+<text x="328.0" y="108" fill="#52514e">+31</text>
+<text x="192" y="134" text-anchor="end" fill="#52514e">Hour of day</text>
+<rect x="200" y="122" width="36.1" height="16" rx="3" fill="#2a78d6"/>
+<text x="242.1" y="134" fill="#52514e">+9.3</text>
+<text x="192" y="160" text-anchor="end" fill="#52514e">Garage</text>
+<rect x="200" y="148" width="33.7" height="16" rx="3" fill="#2a78d6"/>
+<text x="239.7" y="160" fill="#52514e">+8.7</text>
+<text x="192" y="186" text-anchor="end" fill="#52514e">Weekday</text>
+<rect x="200" y="174" width="8.8" height="16" rx="3" fill="#2a78d6"/>
+<text x="214.8" y="186" fill="#52514e">+2.3</text>
+<text x="200" y="228" fill="#898781">Extra error (MAE, free spots) when the feature is shuffled</text>
+</svg>

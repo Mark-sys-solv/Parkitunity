@@ -1,33 +1,36 @@
 """UI data layer: cached backend calls.
 
 Every API/model call of the app goes through this module, so that Streamlit
-caches results across reruns (``st.cache_data``). Placeholder prices are
-switched in ``config.USE_PLACEHOLDER_PRICES``.
+caches results across reruns (``st.cache_data``). The hourly prices come
+from ``data/garage_prices.csv`` (see ``src/data/prices.py``).
 """
 
-from __future__ import annotations
-
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
-from typing import Literal
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
 
 from src import config
-from src.data import database, geocoding
+from src.data import database, geocoding, parking_api, prices
+from src.data.cities import registry
+from src.data.garages import fetch_garages
 from src.ml import predict
 from src.models import Location, TransitOption
 from src.recommendation.candidates import build_candidates
 from src.recommendation.mode_compare import NO_TRANSIT, transit_option
+from src.ui import theme
+from src.ui.language import tr
 
 TZ = ZoneInfo(config.ZURICH_TZ)
 
-Status = Literal["good", "tight", "full"]
-STATUS_LABELS: dict[Status, str] = {"good": "Gut verfügbar", "tight": "Wird knapp", "full": "Fast voll"}
-# Fixed status colours (always shown together with the label, never alone).
-STATUS_COLORS: dict[Status, str] = {"good": "#0ca30c", "tight": "#fab219", "full": "#d03b3b"}
+# The three traffic-light states "good", "tight" and "full" -> (German label, English label).
+STATUS_LABELS = {
+    "good": ("Gut verfügbar", "Plenty of space"),
+    "tight": ("Wird knapp", "Getting tight"),
+    "full": ("Fast voll", "Almost full"),
+}
 
 
 # --- Time & formatting helpers -------------------------------------------------
@@ -42,19 +45,65 @@ def display_name(name: str, garage_id: str) -> str:
     """"Parkhaus Urania" instead of ParkenDD's bare "Urania"."""
     if name.lower().startswith("park"):
         return name
-    return f"{'Parkplatz' if 'parkplatz' in garage_id else 'Parkhaus'} {name}"
+    if "parkplatz" in garage_id:
+        return f"Parkplatz {name}"
+    return f"Parkhaus {name}"
 
 
-def availability(free: int) -> Status:
-    """Traffic-light status of a number of free spots (thresholds: config)."""
+def availability(free: int) -> str:
+    """Traffic-light status of a number of free spots: "good", "tight" or "full" (thresholds: config)."""
     if free >= config.FREE_GREEN_FROM:
         return "good"
-    return "tight" if free >= config.FREE_ORANGE_FROM else "full"
+    if free >= config.FREE_ORANGE_FROM:
+        return "tight"
+    return "full"
 
 
-def prices_are_placeholders() -> bool:
-    """True while the hourly prices are only guesses."""
-    return config.USE_PLACEHOLDER_PRICES
+def status_color(status: str) -> str:
+    """Colour of a traffic-light state in the light or dark palette (theme.py).
+
+    The colour is always shown together with the label, never alone.
+    """
+    palette = theme.colors()
+    if status == "good":
+        return palette["available"]
+    if status == "tight":
+        return palette["limited"]
+    return palette["unavailable"]
+
+
+# Traffic-light state -> Streamlit's colour name for Markdown (":green[...]") and st.badge.
+# config.toml sets these colours to the palette: greenColor = available, orangeColor = limited, redColor = full.
+STATUS_TEXT_COLORS = {"good": "green", "tight": "orange", "full": "red"}
+
+
+def free_color(free: int) -> str:
+    """Streamlit colour name for a number of free spots: "green", "orange" or "red" (thresholds: config)."""
+    return STATUS_TEXT_COLORS[availability(free)]
+
+
+def status_label(status: str) -> str:
+    """Label of a traffic-light state in the chosen language, e.g. "good" -> "Gut verfügbar"."""
+    german, english = STATUS_LABELS[status]
+    return tr(german, english)
+
+
+def prices_known(city: str = config.DEFAULT_CITY) -> bool:
+    """True if hourly prices are known for this city (Zurich, Basel, St. Gallen; not Winterthur, Geneva)."""
+    return prices.city_has_prices(city)
+
+
+def prices_checked_on() -> str:
+    """Date the prices were copied from the operators' websites, e.g. "03.12.2026" / "3 Dec 2026"."""
+    day = date.fromisoformat(config.PRICES_CHECKED_ON)
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return tr(day.strftime("%d.%m.%Y"), f"{day.day} {months[day.month - 1]} {day.year}")
+
+
+def occupancy_source(city: str) -> str:
+    """Where the occupancy of a city comes from and its licence, e.g. "Open Data Basel-Stadt, CC BY 4.0"."""
+    source = registry.get_source(city)
+    return f"{source.attribution}, {source.licence}"
 
 
 def uses_synthetic_db() -> bool:
@@ -66,26 +115,37 @@ def uses_synthetic_db() -> bool:
 # --- Geocoding -----------------------------------------------------------------
 
 
-def geocode(query: str) -> Location | None:
-    """Resolve an address, place name or ``"lat, lon"`` (Nominatim, cached); ``None`` if unknown."""
-    coords = geocoding.geocode(query)
-    return Location(*coords, name=query.strip()) if coords is not None else None
+def geocode(query: str, city: str = config.DEFAULT_CITY) -> Location | None:
+    """Resolve an address, place name or ``"lat, lon"`` (Nominatim, cached); ``None`` if unknown.
+
+    The returned ``Location.name`` is the short name of the place that was found.
+
+    Addresses in ``city`` are preferred. For Zurich the default area of the address search is used.
+    """
+    viewbox = None
+    if city != config.DEFAULT_CITY:
+        viewbox = registry.get_source(city).nominatim_viewbox()
+    place = geocoding.find_place(query, viewbox)
+    if place is None:
+        return None
+    lat, lon, name = place
+    return Location(lat, lon, name=name)  # name: what was found, e.g. "Höschgasse, 8008 Zürich"
 
 
 # --- Cached backend calls --------------------------------------------------------
 
 
+# @st.cache_data: Streamlit remembers the result for the same arguments (here for 60 seconds),
+# so the page does not calculate everything again after every click.
 @st.cache_data(ttl=60, show_spinner=False)
-def candidates(
-    dest_lat: float,
-    dest_lon: float,
-    departure_iso: str,
-    origin_lat: float | None = None,
-    origin_lon: float | None = None,
-) -> pd.DataFrame:
-    """All garages for the trip (``build_candidates``, without price limit)."""
-    origin = Location(origin_lat, origin_lon) if origin_lat is not None and origin_lon is not None else None
-    return build_candidates(origin, Location(dest_lat, dest_lon), datetime.fromisoformat(departure_iso))
+def candidates(dest_lat: float, dest_lon: float, departure_iso: str,
+               origin_lat: float | None = None, origin_lon: float | None = None,
+               city: str = config.DEFAULT_CITY) -> pd.DataFrame:
+    """All garages of the city for the trip (``build_candidates``, without price limit)."""
+    origin = None
+    if origin_lat is not None and origin_lon is not None:
+        origin = Location(origin_lat, origin_lon)
+    return build_candidates(origin, Location(dest_lat, dest_lon), datetime.fromisoformat(departure_iso), city)
 
 
 class TransitUnavailable(Exception):
@@ -115,3 +175,73 @@ def transit(origin: Location, destination: Location, departure: datetime) -> Tra
 def forecast_curve(garage_id: str, hours: int) -> pd.DataFrame:
     """Cached forecast (``predict.forecast_curve``)."""
     return predict.forecast_curve(garage_id, hours)
+
+
+LIVE_COLUMNS = ["garage_id", "name", "lat", "lon", "capacity", "free_now", "price_per_hour", "updated_at"]
+
+
+@st.cache_data(ttl=config.PARKING_CACHE_TTL_S, show_spinner=False)
+def live_garages(city: str = config.DEFAULT_CITY) -> pd.DataFrame:
+    """All garages of a city with their live occupancy, one row each (columns ``LIVE_COLUMNS``).
+
+    Used for the overview cards and for the map before a destination is entered.
+    Garages without a current value are left out.
+    """
+    rows = []
+    for garage in fetch_garages(city):
+        if garage.free_spots is None:
+            continue
+        rows.append({
+            "garage_id": garage.id,
+            "name": garage.name,
+            "lat": garage.location.lat,
+            "lon": garage.location.lon,
+            "capacity": garage.capacity,
+            "free_now": garage.free_spots,
+            "price_per_hour": garage.hourly_rate_chf,
+            "updated_at": garage.updated_at,
+        })
+    table = pd.DataFrame(rows, columns=LIVE_COLUMNS)
+    table["price_per_hour"] = table["price_per_hour"].astype(float)  # None -> NaN
+    return table
+
+
+def summarize_garages(garages: pd.DataFrame) -> dict:
+    """Key figures of all garages of a city right now (the four overview cards).
+
+    Args:
+        garages: Output of ``live_garages``.
+
+    Returns:
+        A dict with ``count`` (number of garages), ``free`` and ``capacity`` (spaces),
+        ``occupied_percent`` (None without capacity), ``cheapest`` (None, or a dict with
+        ``name`` and ``price`` of the cheapest garage that still has free spaces),
+        ``updated_at`` (newest measurement, Zurich time, or None) and ``example_data``
+        (True if the live data is not available and example garages are shown).
+    """
+    free = int(garages["free_now"].sum())
+    capacity = int(garages["capacity"].sum())
+    occupied_percent = None
+    if capacity > 0:
+        occupied_percent = round((capacity - free) / capacity * 100)
+
+    # Cheapest garage with free spaces and a known price; with the same price, the one with more space.
+    has_space = garages["free_now"] > 0  # True/False for every garage
+    has_price = garages["price_per_hour"].notna()
+    with_space = garages[has_space & has_price]  # "&" means "and": both must be True
+    cheapest = None
+    if not with_space.empty:
+        row = with_space.sort_values(["price_per_hour", "free_now"], ascending=[True, False]).iloc[0]
+        cheapest = {"name": display_name(row["name"], row["garage_id"]), "price": float(row["price_per_hour"])}
+
+    updated_at = None
+    measured = garages["updated_at"].dropna()
+    if not measured.empty:
+        updated_at = pd.Timestamp(measured.max()).tz_convert(TZ)
+
+    example_data = False
+    for garage_id in garages["garage_id"]:
+        if parking_api.is_dummy(garage_id):
+            example_data = True
+    return {"count": len(garages), "free": free, "capacity": capacity, "occupied_percent": occupied_percent,
+            "cheapest": cheapest, "updated_at": updated_at, "example_data": example_data}

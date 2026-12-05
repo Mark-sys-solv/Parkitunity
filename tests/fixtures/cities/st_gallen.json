@@ -1,0 +1,62 @@
+{
+ "total_count": 3,
+ "results": [
+  {
+   "ph_id": "25",
+   "ph_name": "Parkhaus Kreuzbleiche",
+   "ph_status": "offen",
+   "ph_status_code": 1,
+   "anzahl_parkplatze": 371,
+   "frei": 281,
+   "besetzt": 90,
+   "besetzt_prozent": 24,
+   "anzahl_elektro_parkplatze": 0,
+   "frei_elektro": null,
+   "anzahl_behindertenparkplatze": 4,
+   "frei_behindertenparkplatze": null,
+   "koordinaten": {
+    "lon": 9.362406,
+    "lat": 47.420232
+   },
+   "letzte_aktualisierung": "2026-12-03T18:20:00+00:00"
+  },
+  {
+   "ph_id": "22",
+   "ph_name": "Parkhaus Rathaus",
+   "ph_status": "offen",
+   "ph_status_code": 1,
+   "anzahl_parkplatze": 83,
+   "frei": 6,
+   "besetzt": 77,
+   "besetzt_prozent": 93,
+   "anzahl_elektro_parkplatze": 0,
+   "frei_elektro": null,
+   "anzahl_behindertenparkplatze": 2,
+   "frei_behindertenparkplatze": null,
+   "koordinaten": {
+    "lon": 9.371221,
+    "lat": 47.424453
+   },
+   "letzte_aktualisierung": "2026-12-03T18:20:00+00:00"
+  },
+  {
+   "ph_id": "43",
+   "ph_name": "Parkhaus Spisertor",
+   "ph_status": "offen",
+   "ph_status_code": 1,
+   "anzahl_parkplatze": 35,
+   "frei": 17,
+   "besetzt": 18,
+   "besetzt_prozent": 51,
+   "anzahl_elektro_parkplatze": 0,
+   "frei_elektro": null,
+   "anzahl_behindertenparkplatze": 1,
+   "frei_behindertenparkplatze": null,
+   "koordinaten": {
+    "lon": 9.379277,
+    "lat": 47.424039
+   },
+   "letzte_aktualisierung": "2026-12-03T18:20:00+00:00"
+  }
+ ]
+}

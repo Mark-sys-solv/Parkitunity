@@ -22,8 +22,6 @@ Usage:
     python -m src.ml.train --db data/synthetic.db
 """
 
-from __future__ import annotations
-
 import argparse
 import sys
 from datetime import datetime, timezone
@@ -40,7 +38,7 @@ from src.data import database  # noqa: E402
 from src.ml.features import zurich_holidays  # noqa: E402
 
 # Real ParkenDD garage ids and capacities (Nov 2026) with an assumed usage profile.
-GARAGES: list[tuple[str, str, int, str]] = [
+GARAGES = [  # (id, name, capacity, profile)
     ("zuerichparkhausaccu", "Accu", 194, "shopping"),
     ("zuerichparkhausalbisriederplatz", "Albisriederplatz", 66, "business"),
     ("zuerichparkhausbleicherweg", "Bleicherweg", 275, "business"),
@@ -136,13 +134,15 @@ def generate(weeks: int = 8, seed: int = 42, end: datetime | None = None) -> pd.
         DataFrame with ``timestamp`` (UTC), ``garage_id``, ``free_spots``, ``capacity``.
     """
     rng = np.random.default_rng(seed)
-    end = pd.Timestamp(end or datetime.now(timezone.utc)).floor("15min")
+    if end is None:
+        end = datetime.now(timezone.utc)
+    end = pd.Timestamp(end).floor("15min")
     slots = pd.date_range(end - pd.Timedelta(weeks=weeks), end, freq="15min")
     local = slots.tz_convert(ZURICH_TZ)
     hour = (local.hour + local.minute / 60).to_numpy()
     weekday = local.day_of_week.to_numpy()
     month = local.month.to_numpy()
-    holiday_dates = zurich_holidays(tuple(sorted(set(local.year))))
+    holiday_dates = zurich_holidays(local.year.unique())
     closed_day = (weekday == 6) | np.isin(local.date, list(holiday_dates))
     days = pd.Index(local.date)
     unique_days = days.unique()
@@ -154,8 +154,13 @@ def generate(weeks: int = 8, seed: int = 42, end: datetime | None = None) -> pd.
 
         # Events (concerts, fairs, games): unpredictable from the calendar alone.
         event_prob = {"event": 0.18, "leisure": 0.05}.get(profile, 0.0)
-        for day in unique_days[rng.random(len(unique_days)) < event_prob]:
-            start_h = rng.choice([9.0, 18.5]) if profile == "event" else 19.0
+        # One random number per day; days where it is below event_prob get an event.
+        event_days = unique_days[rng.random(len(unique_days)) < event_prob]
+        for day in event_days:
+            if profile == "event":
+                start_h = rng.choice([9.0, 18.5])  # a fair in the morning or a concert in the evening
+            else:
+                start_h = 19.0
             strength = rng.uniform(0.5, 0.9)
             mask = days == day
             rate[mask] += strength * _plateau(hour[mask], start_h, start_h + rng.uniform(3, 6), 0.4)

@@ -31,7 +31,7 @@ def test_build_candidates_and_rank_garages_shape() -> None:
 
 def test_compare_modes_shape() -> None:
     best = best_garage(rank_garages(build_candidates(None, DEST, TIME)))
-    result = compare_modes(best, NO_TRANSIT, 2.0, "balanced")
+    result = compare_modes(best, NO_TRANSIT, 2.0)
     assert set(result) == {"car", "transit", "recommendation"}
     assert set(result["car"]) == set(CarOption.__annotations__)
     assert set(result["transit"]) == set(TransitOption.__annotations__)

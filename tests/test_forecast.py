@@ -38,8 +38,8 @@ def test_blue_dot_only_with_live_data() -> None:
     with_live, _ = forecast_chart(CURVE, 130, arrival, 129)
     without_live, _ = forecast_chart(CURVE, None, arrival, 129)
     assert len(with_live.layer) == len(without_live.layer) + 1
-    assert "Deine Ankunft" in with_live.to_json()
+    assert "Your arrival" in with_live.to_json()
 
 
 def test_spots_text() -> None:
-    assert (spots_text(194), spots_text(1)) == ("194 freie Plätze", "1 freier Platz")
+    assert (spots_text(194), spots_text(1)) == ("194 free spaces", "1 free space")

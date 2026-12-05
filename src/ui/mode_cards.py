@@ -1,131 +1,211 @@
 # AI citation: this file was written with Claude (Anthropic).
-"""Component "Wie kommst du am besten ans Ziel?": car and public transport side by side."""
+"""Component "Wie kommst du am besten ans Ziel?": car and public transport side by side.
 
-from __future__ import annotations
+The faster option is recommended. The public transport card shows no price
+(the app has no reliable ticket prices).
 
-import html
+AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
+"""
 
 import streamlit as st
 
 from src import config
+from src.data import routing
 from src.data.geocoding import parse_coordinates
 from src.models import CarOption, Location, ModeComparison, TransitOption
 from src.recommendation.mode_compare import savings
 from src.ui import backend
 from src.ui.garage_cards import render_number
+from src.ui.language import tr
 from src.ui.navigation import google_maps_url
-from src.ui.styles import free_color_class
+from src.ui.text import plain
 
 
 def short_place(text: str) -> str:
     """"Bahnhof Oerlikon, Zürich" -> "Bahnhof Oerlikon" (coordinates stay as they are)."""
-    return text.strip() if parse_coordinates(text) else text.split(",")[0].strip()
+    if parse_coordinates(text):
+        return text.strip()
+    return text.split(",")[0].strip()  # the part before the first comma
+
+
+def minutes_text(minutes: int) -> str:
+    """"12 Min." in German, "12 min" in English."""
+    return tr(f"{minutes} Min.", f"{minutes} min")
 
 
 def transfers_text(transfers: int) -> str:
     """"Direkt", "1 Umstieg", "2 Umstiege"."""
     if transfers == 0:
-        return "Direkt"
-    return "1 Umstieg" if transfers == 1 else f"{transfers} Umstiege"
+        return tr("Direkt", "Direct")
+    if transfers == 1:
+        return tr("1 Umstieg", "1 change")
+    return tr(f"{transfers} Umstiege", f"{transfers} changes")
 
 
-def savings_items(saved: dict[str, float]) -> list[tuple[str, str, bool]]:
-    """(number, label, is it an advantage?) for the three values of the savings row."""
-    minutes, chf, percent = saved["minutes"], saved["chf"], saved["percent"]
+def savings_items(saved: dict[str, int]) -> list[tuple[str, str]]:
+    """(number, label) for the two values of the savings row (output of ``savings``)."""
     return [
-        (f"{abs(minutes)} Min.", "Zeitersparnis" if minutes >= 0 else "Längere Reisezeit", minutes > 0),
-        (f"CHF {abs(chf):.2f}", "Kosteneinsparung" if chf >= 0 else "Mehrkosten", chf > 0),
-        (f"{abs(percent)} %", "Kürzere Reisezeit" if minutes >= 0 else "Längere Reisezeit", minutes > 0),
+        (minutes_text(saved["minutes"]), tr("Zeitersparnis", "Time saved")),
+        (f"{saved['percent']} %", tr("Kürzere Reisezeit", "Shorter travel time")),
     ]
 
 
-def _text(text: str, css_class: str) -> None:
-    """One line of escaped text with a CSS class."""
-    st.markdown(f'<div class="{css_class}">{html.escape(text)}</div>', unsafe_allow_html=True)
+def car_time_text(car: CarOption, estimated: bool) -> str:
+    """What the car time is made of, e.g. "16 Min. Fahrt + 4 Min. zu Fuss · ohne Live-Verkehr".
+
+    AI citation: written with an AI coding assistant on 2026-12-02.
+    """
+    walk = int(car["garage"]["walk_min"])
+    drive = car["total_min"] - walk  # so the two parts add up exactly to the big number
+    if estimated:
+        note = tr("geschätzt, ohne Verkehr", "estimated, without traffic")
+    else:
+        note = tr("ohne Live-Verkehr", "without live traffic")
+    return tr(f"{drive} Min. Fahrt + {walk} Min. zu Fuss · {note}", f"{drive} min drive + {walk} min walk · {note}")
+
+
+def transit_time_text(transit: TransitOption) -> str:
+    """What the public transport time is made of, e.g. "18 Min. Fahrt + 4 Min. Warten"."""
+    wait = transit["wait_min"]
+    if not wait:
+        return tr("Abfahrt sofort", "Leaves right away")
+    ride = transit["total_min"] - wait
+    return tr(f"{ride} Min. Fahrt + {wait} Min. Warten", f"{ride} min ride + {wait} min wait")
+
+
+def _note(text: str) -> None:
+    """A small grey line of text."""
+    st.caption(plain(text))
+
+
+def _name(text: str) -> None:
+    """A name in bold, e.g. the recommended car park."""
+    st.markdown(f"**{plain(text)}**")
+
+
+def _coloured(text: str, color: str) -> None:
+    """A line of text in "green", "orange" or "red" (the colours of the theme)."""
+    st.markdown(f":{color}[{plain(text)}]")
 
 
 def _header(icon: str, title: str, recommended: bool) -> None:
-    """Icon and title, with a green check mark on the right if recommended."""
+    """Icon and title, with a small blue "Recommended" badge on the right if recommended."""
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-        st.markdown(f"{icon} **{title}**")
+        st.markdown(f"{icon} **{plain(title)}**", width="content")
         if recommended:
-            st.markdown('<div class="pk-check" title="Empfohlen">✓</div>', unsafe_allow_html=True)
+            st.badge(tr("Empfohlen", "Recommended"))
 
 
-def _time_and_cost(option: CarOption | TransitOption, recommended: bool) -> None:
-    """The two large numbers of a card (green if recommended)."""
-    color = "pk-green" if recommended else ""
+def _big_numbers(mode: str, option: CarOption | TransitOption, show_cost: bool) -> None:
+    """The key numbers of a card: travel time and, if ``show_cost``, the costs."""
     time_col, cost_col = st.columns(2)
     with time_col:
-        render_number(f"{option['total_min']} Min.", "Reisezeit", color)
-    with cost_col:
-        render_number(f"CHF {option['cost_chf']:.2f}", "Gesamtkosten", color)
+        render_number(minutes_text(option["total_min"]), tr("Reisezeit", "Travel time"), f"{mode}_time")
+    if show_cost:
+        with cost_col:
+            render_number(f"CHF {option['cost_chf']:.2f}", tr("Gesamtkosten", "Total cost"), f"{mode}_cost")
 
 
 def _card(mode: str, recommended: bool):
     """Empty card container; the key tells the CSS which card is recommended."""
-    return st.container(border=True, height="stretch", key=f"mode_card_{mode}" + ("_best" if recommended else ""))
+    key = f"mode_card_{mode}"
+    if recommended:
+        key = key + "_best"
+    return st.container(border=True, height="stretch", key=key)
 
 
 def _route_button(label: str, url: str, recommended: bool) -> None:
-    """Link to Google Maps: black if recommended, otherwise only an outline."""
-    st.link_button(label, url, type="primary" if recommended else "secondary", width="stretch")
+    """Link to Google Maps: blue if recommended, otherwise only an outline."""
+    if recommended:
+        st.link_button(label, url, type="primary", width="stretch")
+    else:
+        st.link_button(label, url, type="secondary", width="stretch")
 
 
 def _car_card(car: CarOption, origin: Location, recommended: bool) -> None:
     """Card for driving to the recommended garage."""
     with _card("car", recommended):
-        _header(":material/directions_car:", "Auto", recommended)
+        _header(":material/directions_car:", tr("Auto", "Car"), recommended)
         if not car["available"]:
-            _text("Kein passendes Parkhaus gefunden", "pk-muted")
+            _note(tr("Kein passendes Parkhaus gefunden", "No suitable car park found"))
             return
-        _time_and_cost(car, recommended)
+        _big_numbers("car", car, show_cost=True)
+        _note(car_time_text(car, routing.is_estimate()))
         st.divider()
         garage = car["garage"]
         free = int(garage["free_at_arrival"])
-        _text("Empfohlenes Parkhaus", "pk-muted")
-        _text(backend.display_name(garage["name"], garage["garage_id"]), "pk-name")
+        _note(tr("Empfohlenes Parkhaus", "Recommended car park"))
+        _name(backend.display_name(garage["name"], garage["garage_id"]))
         # Green, but orange or red if only few spots are expected (same colours as in the garage cards).
-        _text(f"{free} freie Plätze erwartet" if free != 1 else "1 freier Platz erwartet", free_color_class(free))
+        if free == 1:
+            _coloured(tr("1 freier Platz erwartet", "1 free space expected"), backend.free_color(free))
+        else:
+            _coloured(tr(f"{free} freie Plätze erwartet", f"{free} free spaces expected"), backend.free_color(free))
         place = Location(garage["lat"], garage["lon"])
-        _route_button("Autoroute öffnen", google_maps_url(place, "driving", origin), recommended)
+        _route_button(tr("Autoroute öffnen", "Open car route"), google_maps_url(place, "driving", origin), recommended)
 
 
 def _transit_card(transit: TransitOption, origin: Location, destination: Location, recommended: bool) -> None:
-    """Card for public transport."""
+    """Card for public transport (without price, see the module docstring)."""
     with _card("transit", recommended):
-        _header(":material/train:", "ÖV", recommended)
+        _header(":material/train:", tr("ÖV", "Public transport"), recommended)
         if not transit["available"]:
-            _text("Keine ÖV-Daten verfügbar", "pk-muted")
+            _note(tr("Keine ÖV-Daten verfügbar", "No public transport data available"))
         else:
-            _time_and_cost(transit, recommended)
+            _big_numbers("transit", transit, show_cost=False)
+            _note(transit_time_text(transit))
             st.divider()
-            _text("Verbindung", "pk-muted")
-            _text(transfers_text(transit["transfers"]), "pk-name")
-            _text("Kein Parkplatz erforderlich", "pk-green")
-        _route_button("ÖV-Route öffnen", google_maps_url(destination, "transit", origin), recommended)
+            _note(tr("Verbindung", "Connection"))
+            _name(transfers_text(transit["transfers"]))
+            _coloured(tr("Kein Parkplatz erforderlich", "No parking space needed"), "green")
+        _route_button(tr("ÖV-Route öffnen", "Open public transport route"),
+                      google_maps_url(destination, "transit", origin), recommended)
 
 
 def _savings_row(comparison: ModeComparison) -> None:
-    """What the recommended mode saves (nothing without a recommendation)."""
+    """How much time the recommended mode saves (nothing without a recommendation)."""
     saved = savings(comparison)
     if saved is None:
         return
     st.divider()
-    mode = "ÖV" if comparison["recommendation"] == "transit" else "Auto"
+    if comparison["recommendation"] == "transit":
+        title = tr("Deine Ersparnis mit dem ÖV", "What you save with public transport")
+    else:
+        title = tr("Deine Ersparnis mit dem Auto", "What you save by car")
     with st.container(key="mode_savings"):
-        _text(f"Deine Ersparnis mit dem {mode}", "pk-title")
-        for column, (number, label, good) in zip(st.columns(3), savings_items(saved)):
-            with column:
-                render_number(number, label, "pk-green" if good else "pk-muted-number")
+        _name(title)
+        items = savings_items(saved)
+        columns = st.columns(len(items))
+        for i in range(len(items)):
+            number, label = items[i]
+            with columns[i]:
+                render_number(number, label, f"saving_{i}")
+
+
+def verdict_text(comparison: ModeComparison) -> str | None:
+    """One sentence with the answer, e.g. "Mit dem ÖV bist du 6 Min. schneller am Ziel." (None: no winner)."""
+    saved = savings(comparison)
+    if saved is None:
+        return None
+    faster = minutes_text(saved["minutes"])
+    if comparison["recommendation"] == "transit":
+        return tr(f"Mit dem ÖV bist du {faster} schneller am Ziel.", f"Public transport gets you there {faster} faster.")
+    return tr(f"Mit dem Auto bist du {faster} schneller am Ziel.", f"Driving gets you there {faster} faster.")
 
 
 def footnote(parking_hours: float) -> str:
     """Small print below the comparison."""
-    text = (f"Reisezeit pro Weg; Kosten hin und zurück inklusive angenommener Parkdauer von {parking_hours:g} Stunden. "
-            "ÖV-Reisezeit inklusive Wartezeit.")
-    if config.USE_PLACEHOLDER_PRICES:
-        text += " Preise sind vorläufige Platzhalter."
+    text = tr(
+        f"Reisezeit pro Weg; Autokosten hin und zurück inklusive angenommener Parkdauer von {parking_hours:g} Stunden. "
+        "ÖV-Reisezeit inklusive Wartezeit ab deiner Abfahrtszeit. Empfohlen wird die schnellere Option. "
+        "Google Maps rechnet ab jetzt und mit Live-Verkehr; die Autoroute dort führt nur bis zum Parkhaus.",
+        f"Travel time one way; car costs there and back, including an assumed parking time of {parking_hours:g} hours. "
+        "Public transport time includes waiting from your departure time. The faster option is recommended. "
+        "Google Maps calculates from now and with live traffic; its car route only goes to the car park.",
+    )
+    rate = config.ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H
+    text += tr(f" Parkgebühr = Preis der 1. Stunde (werktags) × Parkdauer; ohne bekannten Preis CHF {rate:.2f}/h.",
+               f" Parking fee = first-hour price (weekdays) × parking time; CHF {rate:.2f}/h if no price is known.")
     return text
 
 
@@ -138,10 +218,10 @@ def render_mode_cards(
     parking_hours: float,
 ) -> None:
     """Show the whole component."""
-    st.subheader("Wie kommst du am besten ans Ziel?")
-    _text(f"{short_place(origin_text)} → {short_place(destination_text)}", "pk-muted pk-route")
+    with st.container(key="mode_route"):
+        _note(f"{short_place(origin_text)} → {short_place(destination_text)}")
     winner = comparison["recommendation"]
-    car_col, transit_col = st.columns(2)
+    car_col, transit_col = st.columns(2, gap="medium")
     with car_col:
         _car_card(comparison["car"], origin, winner == "car")
     with transit_col:

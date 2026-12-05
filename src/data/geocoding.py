@@ -15,8 +15,6 @@ Search results are © OpenStreetMap contributors (ODbL); the app shows this
 attribution in its footer.
 """
 
-from __future__ import annotations
-
 import logging
 import threading
 import time
@@ -29,39 +27,61 @@ from src import config
 logger = logging.getLogger(__name__)
 
 MIN_SECONDS_BETWEEN_REQUESTS = 1.0  # policy: "an absolute maximum of 1 request per second"
-_rate_lock = threading.Lock()  # several app users may search at the same time
+# Several app users may search at the same time. The lock makes them wait for
+# each other, so that two requests never leave at the same moment.
+_rate_lock = threading.Lock()
 _last_request = 0.0  # time of our last request (time.monotonic)
 
 
-def geocode(address: str) -> tuple[float, float] | None:
+def geocode(address: str, viewbox: str | None = None) -> tuple[float, float] | None:
     """Find the coordinates of an address or place in Switzerland.
 
-    Results in the Zurich area are preferred. Coordinates typed as
-    ``"47.3697, 8.5391"`` are returned directly, without asking Nominatim.
+    Results in the area ``viewbox`` are preferred (default: Zurich). Coordinates
+    typed as ``"47.3697, 8.5391"`` are returned directly, without asking Nominatim.
 
     Args:
         address: e.g. "Bahnhofstrasse 1, Zürich" or "Kunsthaus Zürich".
+        viewbox: Preferred area as "lon_left,lat_top,lon_right,lat_bottom", e.g. of
+            another city: ``registry.get_source("basel").nominatim_viewbox()``.
 
     Returns:
         ``(lat, lon)``, or ``None`` if nothing was found or the service is
         not reachable (the error is logged).
     """
+    place = find_place(address, viewbox)
+    if place is None:
+        return None
+    return place[0], place[1]
+
+
+def find_place(address: str, viewbox: str | None = None) -> tuple[float, float, str] | None:
+    """Like ``geocode``, but also return a short name of the place that was found.
+
+    The name shows the user what the app understood, e.g. "höschgasse" ->
+    "Höschgasse, 8008 Zürich". Typed coordinates keep the typed text as name.
+
+    Returns:
+        ``(lat, lon, name)``, or ``None`` if nothing was found or the service is not reachable.
+    """
+    # AI citation: the found-place name was added with Claude Code (Anthropic) on 2026-12-04.
     text = " ".join(address.split())  # remove extra spaces
     if not text:
         return None
     coords = parse_coordinates(text)
     if coords is not None:
-        return coords
+        return coords[0], coords[1], text
     try:
-        return _lookup(text.lower())  # lower case: "Paradeplatz" and "paradeplatz" share a cache entry
-    except (requests.RequestException, ValueError, KeyError) as exc:
-        logger.warning("Address search for %r failed: %s", text, exc)
+        if viewbox is None:
+            return _lookup(text.lower())  # lower case: "Paradeplatz" and "paradeplatz" share a cache entry
+        return _lookup(text.lower(), viewbox)
+    except (requests.RequestException, ValueError, KeyError) as error:
+        logger.warning("Address search for %r failed: %s", text, error)
         return None
 
 
 @st.cache_data(ttl=config.GEOCODING_CACHE_TTL_S, show_spinner=False)
-def _lookup(query: str) -> tuple[float, float] | None:
-    """Ask Nominatim (cached).
+def _lookup(query: str, viewbox: str = config.NOMINATIM_VIEWBOX) -> tuple[float, float, str] | None:
+    """Ask Nominatim (cached); return ``(lat, lon, short name)``.
 
     "Not found" (``None``) is cached; network errors raise an exception and
     are therefore NOT cached, so the next attempt asks again.
@@ -73,8 +93,9 @@ def _lookup(query: str) -> tuple[float, float] | None:
             "q": query,
             "format": "jsonv2",
             "limit": 1,
+            "addressdetails": 1,  # street, postcode and town separately, for the short name
             "countrycodes": "ch",  # only Switzerland
-            "viewbox": config.NOMINATIM_VIEWBOX,  # prefer the Zurich area ...
+            "viewbox": viewbox,  # prefer this area (default: Zurich) ...
             "bounded": 0,  # ... but also accept places outside of it
         },
         headers={"User-Agent": user_agent(), "Accept-Language": "de"},
@@ -84,13 +105,46 @@ def _lookup(query: str) -> tuple[float, float] | None:
     results = response.json()
     if not results:
         return None
-    return float(results[0]["lat"]), float(results[0]["lon"])
+    return float(results[0]["lat"]), float(results[0]["lon"]), short_name(results[0], query)
+
+
+def short_name(result: dict, fallback: str) -> str:
+    """A short, readable name of a Nominatim result, e.g. "Kunsthaus Zürich, Heimplatz 1, 8001 Zürich".
+
+    Nominatim's full ``display_name`` lists district, county, canton and country as well,
+    which is too long for the search bar. We keep: the name of the place (if it has one),
+    street and house number, postcode and town.
+
+    Args:
+        result: One result of Nominatim (``format=jsonv2`` with ``addressdetails=1``).
+        fallback: Used if the result has no usable parts (the typed text).
+    """
+    address = result.get("address") or {}
+    parts = []
+    name = (result.get("name") or "").strip()
+    street = " ".join(p for p in [address.get("road", ""), address.get("house_number", "")] if p).strip()
+    if name:
+        parts.append(name)
+    if street and street != name:
+        parts.append(street)
+    town = address.get("city") or address.get("town") or address.get("village") or address.get("municipality") or ""
+    place = " ".join(p for p in [address.get("postcode", ""), town] if p).strip()
+    if place and place != name:
+        parts.append(place)
+    if parts:
+        return ", ".join(parts)
+    display = (result.get("display_name") or "").split(",")
+    if display[0].strip():
+        return ", ".join(d.strip() for d in display[:2])
+    return fallback
 
 
 def user_agent() -> str:
     """Our own User-Agent: project name and (if configured) a contact address."""
     contact = config.NOMINATIM_CONTACT.strip()
-    return f"Parkitunity/0.1 (university project{'; ' + contact if contact else ''})"
+    if contact:
+        return f"Parkitunity/0.1 (university project; {contact})"
+    return "Parkitunity/0.1 (university project)"
 
 
 def parse_coordinates(text: str) -> tuple[float, float] | None:
@@ -109,8 +163,8 @@ def parse_coordinates(text: str) -> tuple[float, float] | None:
 
 def _wait_for_rate_limit() -> None:
     """Sleep so that at least one second lies between two requests."""
-    global _last_request
-    with _rate_lock:
+    global _last_request  # we change the variable defined at the top of this file
+    with _rate_lock:  # only one user at a time runs the next lines
         wait = MIN_SECONDS_BETWEEN_REQUESTS - (_now() - _last_request)
         if wait > 0:
             _sleep(wait)

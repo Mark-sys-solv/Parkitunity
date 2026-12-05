@@ -1,29 +1,38 @@
 # AI citation: this file was written with Claude (Anthropic).
-"""Component "Die besten Parkhäuser für deine Fahrt": the top garages as cards.
+"""Component "Empfohlene Parkhäuser": the top garages as cards next to the map.
 
-Only shows ``st.session_state["ranking"]``; nothing is calculated again.
+Only shows ``st.session_state["ranking"]``; nothing is calculated again. The cards are
+made of Streamlit elements in containers with keys; styles.py gives them their look.
+AI citation: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
 """
-
-from __future__ import annotations
-
-import html
 
 import pandas as pd
 import streamlit as st
 
 from src import config
 from src.data import parking_api
-from src.ui import backend
-from src.ui.styles import free_color_class
+from src.ui import backend, cities
+from src.ui.language import tr
+from src.ui.text import plain
 
-# Priority -> subtitle of the garage on rank 1.
-PRIORITY_TITLES: dict[str, str] = {
-    "fastest": "Schnellste Option",
-    "cheapest": "Günstigste Option",
-    "most_spots": "Meiste freie Plätze",
-    "balanced": "Beste Gesamtoption",
+# Priority -> (German, English) subtitle of the garage on rank 1.
+PRIORITY_TITLES = {
+    "fastest": ("Schnellste Option", "Fastest option"),
+    "cheapest": ("Günstigste Option", "Cheapest option"),
+    "most_spots": ("Meiste freie Plätze", "Most free spaces"),
+    "balanced": ("Beste Gesamtoption", "Best overall option"),
 }
-OTHER_TITLE = "Weitere Alternative"
+
+
+def priority_title(key: str) -> str:
+    """Subtitle for a priority in the chosen language, e.g. "fastest" -> "Schnellste Option"."""
+    german, english = PRIORITY_TITLES[key]
+    return tr(german, english)
+
+
+def other_title() -> str:
+    """Subtitle of a garage that is not the best in any category."""
+    return tr("Weitere Alternative", "Another alternative")
 
 
 def card_labels(top: pd.DataFrame, priority: str) -> list[str]:
@@ -39,82 +48,188 @@ def card_labels(top: pd.DataFrame, priority: str) -> list[str]:
         "cheapest": top["price_per_hour"],
         "most_spots": -top["free_at_arrival"],
     }
-    labels: list[str] = []
+    labels = []
     for position in range(len(top)):
         if position == 0:
-            labels.append(PRIORITY_TITLES[priority])
+            labels.append(priority_title(priority))
             continue
-        label = OTHER_TITLE
+        label = other_title()
         for key, values in categories.items():
             # A tie (e.g. two garages with the same price) has no winner.
             is_best = values.iloc[position] == values.min() and (values == values.min()).sum() == 1
-            if is_best and PRIORITY_TITLES[key] not in labels:
-                label = PRIORITY_TITLES[key]
+            if is_best and priority_title(key) not in labels:
+                label = priority_title(key)
                 break
         labels.append(label)
     return labels
 
 
 def select_garage(garage_id: str) -> None:
-    """Show this garage in the forecast (callback of the chevron button)."""
+    """Show this garage on the map and in the details (callback of the "Details" button)."""
     st.session_state["selected_garage"] = garage_id
 
 
-def render_number(text: str, label: str, css_class: str = "") -> None:
-    """A large number with a small grey label below."""
-    st.markdown(
-        f'<div class="pk-number {css_class}">{html.escape(text)}</div><div class="pk-muted">{html.escape(label)}</div>',
-        unsafe_allow_html=True,
-    )
+def render_number(text: str, label: str, key: str, color: str = "") -> None:
+    """A big number with a small grey label below (used in the forecast and the comparison).
+
+    Args:
+        key: Unique name; the container gets the key "number_<key>" (the CSS makes the number big).
+        color: "green", "orange" or "red" (``backend.free_color``), or "" for the normal text colour.
+    """
+    number = f"**{plain(text)}**"
+    if color:
+        number = f":{color}[{number}]"
+    with st.container(key=f"number_{key}", gap=None):
+        st.markdown(number)
+        st.caption(plain(label))
 
 
-def render_garage_card(row: dict, label: str) -> None:
-    """One card: rank, name, subtitle, chevron and the three key numbers.
+def price_text(price_per_hour: float) -> str:
+    """"CHF 4.50", or "–" if the price is unknown (NaN)."""
+    if pd.isna(price_per_hour):
+        return "–"
+    return f"CHF {price_per_hour:.2f}"
+
+
+def walk_text(walk_min: int) -> str:
+    """"4 Min. zu Fuss" / "4 min walk"."""
+    return tr(f"{walk_min} Min. zu Fuss", f"{walk_min} min walk")
+
+
+def total_text(total_min: int) -> str:
+    """"16 Min. gesamt" / "16 min in total" (drive + walk)."""
+    return tr(f"{total_min} Min. gesamt", f"{total_min} min in total")
+
+
+def share_free(free: int, capacity: float) -> int:
+    """Free spaces as a percentage of all spaces (0 to 100): the length of the bar on a card.
+
+    0 if the capacity is unknown (NaN) or 0.
+    """
+    if pd.isna(capacity) or capacity <= 0:
+        return 0
+    return min(100, round(free / capacity * 100))
+
+
+def free_markdown(free: int, capacity: float, has_forecast: bool = True) -> str:
+    """Free spaces (big and coloured) of all spaces as Markdown, e.g. ":green[**230**] / 600 free on arrival".
+
+    Without an ML forecast for the city, the number is the current value: "free now".
+    """
+    when = tr("frei bei Ankunft", "free on arrival")
+    if not has_forecast:
+        when = tr("jetzt frei", "free now")
+    of_total = ""
+    if not pd.isna(capacity):
+        of_total = f" / {int(capacity)}"
+    return f":{backend.free_color(free)}[**{free}**]{plain(of_total)} {plain(when)}"
+
+
+def render_availability(rank: int, free: int, capacity: float, has_forecast: bool = True) -> None:
+    """Free spaces of all spaces, the status as a coloured pill, and a bar in the same colour.
+
+    E.g. "230 / 600 free on arrival   ● Plenty of space", with a bar filled to 38 %.
+    The colour is part of the key ("card_free_1_green"), so the CSS colours the bar.
+    """
+    color = backend.free_color(free)
+    with st.container(key=f"card_free_{rank}_{color}"):
+        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
+            st.markdown(free_markdown(free, capacity, has_forecast), width="content")
+            st.badge("● " + backend.status_label(backend.availability(free)), color=color)  # a dot before the text
+        st.progress(share_free(free, capacity) / 100)
+
+
+def no_forecast_note(city: str) -> str:
+    """Note above the cards of a city without an ML model (the numbers are the current values)."""
+    name = cities.city_name(city)
+    return ":material/info: " + tr(
+        f"Keine ML-Prognose für {name}: Die Zahlen zeigen die aktuelle Belegung, nicht die bei deiner Ankunft.",
+        f"No ML forecast for {name}: the numbers show the current occupancy, not the one when you arrive.")
+
+
+def render_list_header(count: int) -> None:
+    """Title of the list and how many car parks were compared."""
+    with st.container(key="list_head", horizontal=True, horizontal_alignment="distribute",
+                      vertical_alignment="center"):
+        st.subheader(plain(tr("Empfohlene Parkhäuser", "Recommended car parks")), anchor=False)
+        st.caption(plain(tr(f"{count} verglichen", f"{count} compared")), width="content")
+
+
+def render_garage_card(row: dict, label: str, selected: bool, has_forecast: bool = True) -> None:
+    """One card: rank, name, subtitle, price, free spaces of all spaces, walk and a "Details" button.
 
     Args:
         row: A row of the ranking as dict.
         label: Subtitle, see ``card_labels``.
+        selected: True for the garage shown on the map and in the details (blue outline).
+        has_forecast: False for a city without an ML model (the number is then the current value).
     """
     rank = row["rank"]
     name = backend.display_name(row["name"], row["garage_id"])
-    with st.container(border=True, key=f"garage_card_{rank}"):
-        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"):
-            st.markdown(
-                f'<div class="pk-head"><div class="pk-rank">{rank}</div><div>'
-                f'<div class="pk-name">{html.escape(name)}</div>'
-                f'<div class="pk-muted">{html.escape(label)}</div></div></div>',
-                unsafe_allow_html=True,
-            )
+    key = f"garage_card_{rank}"
+    if selected:
+        key = key + "_selected"  # the CSS draws a blue outline around this card
+    free = int(row["free_at_arrival"])
+    price_label = tr("pro Stunde", "per hour")
+    if pd.isna(row["price_per_hour"]):
+        price_label = tr("kein Preis", "no price")  # the other cities publish no prices
+    with st.container(border=True, key=key):
+        # Head: rank, name with subtitle, price on the right (rank 1 is blue, see styles.py).
+        with st.container(key=f"card_head_{rank}", horizontal=True, vertical_alignment="top"):
+            with st.container(key=f"card_rank_{rank}", width="content"):
+                st.markdown(str(rank))
+            with st.container(key=f"card_title_{rank}"):
+                st.markdown(plain(name))
+                st.caption(plain(label))
+            with st.container(key=f"card_price_{rank}", width="content"):
+                st.markdown(plain(price_text(row["price_per_hour"])))
+                st.caption(plain(price_label))
+        render_availability(rank, free, row["capacity"], has_forecast)
+        # wrap=False: on narrow screens the facts get a second line, but the button stays on the right.
+        with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center",
+                          wrap=False):
+            total_min = round(row["drive_min"] + row["walk_min"])
+            with st.container(key=f"card_facts_{rank}", horizontal=True):
+                st.caption(plain(walk_text(int(row["walk_min"]))), width="content")
+                st.caption(plain(total_text(total_min)), width="content")
             st.button(
-                ":material/chevron_right:",
+                tr("Details", "Details"),
                 key=f"chevron_{rank}",
                 type="tertiary",
-                help=f"Prognose für {name} anzeigen",
+                icon=":material/chevron_right:",
+                icon_position="right",
+                help=tr(f"{name} auf der Karte und in der Prognose zeigen",
+                        f"Show {name} on the map and in the forecast"),
                 on_click=select_garage,
                 args=(row["garage_id"],),
             )
-        spots, walk, price = st.columns(3)
-        with spots:
-            free = int(row["free_at_arrival"])
-            render_number(str(free), "Frei bei Ankunft", free_color_class(free))
-        with walk:
-            render_number(f"{int(row['walk_min'])} Min.", "Fussweg")
-        with price:
-            known = not pd.isna(row["price_per_hour"])
-            render_number(f"CHF {row['price_per_hour']:.2f}" if known else "–", "Pro Stunde")
 
 
-def render_garage_cards() -> None:
-    """Show the best garages of ``st.session_state["ranking"]``."""
-    st.subheader("Die besten Parkhäuser für deine Fahrt")
+def render_garage_cards(selected_id: str | None = None, city: str = cities.DEFAULT_CITY) -> None:
+    """Show the best garages of ``st.session_state["ranking"]``.
+
+    Args:
+        selected_id: Garage shown on the map and in the details (its card gets a blue outline).
+    """
     ranking = st.session_state.get("ranking")
     if ranking is None or ranking.empty:
-        st.info("Im Moment gibt es keine passenden Parkhäuser. Erhöhe das Preislimit oder versuche es später noch einmal.",
+        st.info(tr("Im Moment gibt es keine passenden Parkhäuser. Erhöhe das Preislimit oder versuche es später noch einmal.",
+                   "There are no suitable car parks right now. Raise the price limit or try again later."),
                 icon=":material/info:")
         return
     top = ranking.head(config.CARDS_SHOWN)
-    if any(parking_api.is_dummy(garage_id) for garage_id in top["garage_id"]):
-        st.warning("Die Live-Daten der Parkhäuser sind gerade nicht erreichbar. Du siehst Beispielwerte, keine echten Zahlen.",
+    uses_dummy_data = False
+    for garage_id in top["garage_id"]:
+        if parking_api.is_dummy(garage_id):
+            uses_dummy_data = True
+    if uses_dummy_data:
+        st.warning(tr("Die Live-Daten der Parkhäuser sind gerade nicht erreichbar. Du siehst Beispielwerte, keine echten Zahlen.",
+                      "The live data of the car parks is not available right now. You see example values, not real numbers."),
                    icon=":material/cloud_off:")
-    for row, label in zip(top.to_dict("records"), card_labels(top, st.session_state["priority"])):
-        render_garage_card(row, label)
+    has_forecast = cities.has_forecast(city)
+    if not has_forecast:
+        st.caption(no_forecast_note(city))
+    rows = top.to_dict("records")  # a list with one dict per garage
+    labels = card_labels(top, st.session_state["priority"])
+    for i in range(len(rows)):
+        render_garage_card(rows[i], labels[i], rows[i]["garage_id"] == selected_id, has_forecast)

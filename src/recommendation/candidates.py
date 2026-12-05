@@ -1,15 +1,14 @@
 # AI citation: this file was written with Claude (Anthropic).
 """Build the table of all garages that could be used for a trip."""
 
-from __future__ import annotations
-
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
 from src import config
-from src.data import parking_api, routing
+from src.data import garages as garage_data
+from src.data import routing
 from src.ml.predict import predict_free
 from src.models import Location
 
@@ -19,18 +18,20 @@ COLUMNS = [
 ]
 
 
-def build_candidates(start: Location | None, ziel: Location, departure: datetime | None = None) -> pd.DataFrame:
+def build_candidates(start: Location | None, ziel: Location, departure: datetime | None = None,
+                     city: str = config.DEFAULT_CITY) -> pd.DataFrame:
     """One row per garage with everything the ranking needs.
 
     Args:
         start: Where the trip starts. ``None``: unknown, driving takes 0 minutes.
         ziel: Where the driver wants to go.
         departure: When the trip starts (naive = Zurich time). ``None``: now.
+        city: Whose garages, e.g. "basel" (see ``src/data/cities/registry.py``). Default: Zurich.
 
     Returns:
         DataFrame with the columns ``COLUMNS``. ``free_now`` comes from the
         live API, ``free_at_arrival`` from ``predict_free``. ``price_per_hour``
-        is NaN if no price is known (see ``config.USE_PLACEHOLDER_PRICES``).
+        is NaN if no price is known (see ``src/data/prices.py``).
     """
     tz = ZoneInfo(config.ZURICH_TZ)
     if departure is None:
@@ -38,10 +39,20 @@ def build_candidates(start: Location | None, ziel: Location, departure: datetime
     elif departure.tzinfo is None:
         departure = departure.replace(tzinfo=tz)
 
+    garages = garage_data.fetch_garages(city)
+    # All drives at once: with OpenRouteService this is one request instead of one per garage.
+    locations = []
+    for garage in garages:
+        locations.append(garage.location)
+    if start is not None:
+        drives = routing.get_drives(start, locations)  # one (km, minutes) per garage
+    else:
+        drives = [(0.0, 0.0)] * len(garages)  # unknown start: driving takes 0 minutes
+
     rows = []
-    for garage in parking_api.fetch_garages():
-        drive_min = routing.get_drive_time(start, garage.location) if start is not None else 0.0
-        drive_km = routing.get_drive_distance_km(start, garage.location) if start is not None else 0.0
+    for i in range(len(garages)):
+        garage = garages[i]
+        drive_km, drive_min = drives[i]
         arrival_time = departure + timedelta(minutes=drive_min)  # different for every garage
         rows.append({
             "garage_id": garage.id,

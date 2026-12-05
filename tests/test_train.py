@@ -4,8 +4,7 @@ from pathlib import Path
 import joblib
 import pandas as pd
 import pytest
-from sklearn.linear_model import LinearRegression
-from sklearn.tree import DecisionTreeRegressor
+from sklearn.neighbors import KNeighborsRegressor
 
 from notebooks import generate_synthetic_data as gen
 from src.data import database
@@ -17,9 +16,10 @@ GARAGES = ["zuerichparkhausjelmoli", "zuerichparkhaushardauii", "zuerichparkhaus
 
 
 def tiny_models() -> dict:
+    """Two small k-NN models, so the tests run fast."""
     return {
-        "Linear regression": LinearRegression(),
-        "Decision tree": DecisionTreeRegressor(max_depth=8, random_state=0),
+        "k-NN (k=3)": KNeighborsRegressor(n_neighbors=3),
+        "k-NN (k=10)": KNeighborsRegressor(n_neighbors=10),
     }
 
 
@@ -45,14 +45,18 @@ def test_split_by_time(dataset: pd.DataFrame) -> None:
     assert (test["time"].max() - test["time"].min()).days == 14
 
 
-def test_at_least_five_kinds_of_models() -> None:
-    kinds = {name.split(" (")[0] for name in train.make_models()}
-    assert kinds == {"Linear regression", "k-NN", "Decision tree", "Random forest", "Gradient boosting"}
+def test_only_knn_models_with_different_k() -> None:
+    models = train.make_models()
+    assert list(models) == [f"k-NN (k={k})" for k in train.K_VALUES]
+    for model in models.values():
+        assert isinstance(model[-1], KNeighborsRegressor)  # model[-1]: the last step of the pipeline
+    neighbours = [model[-1].n_neighbors for model in models.values()]
+    assert neighbours == train.K_VALUES
 
 
 def test_feature_columns() -> None:
     assert train.feature_columns() == FEATURES == ["free", "hour", "weekday", "garage_id", "capacity"]
-    assert train.feature_columns(use_weather=True, use_holiday=True)[5:] == ["temperature_c", "rain_mm", "is_holiday"]
+    assert train.feature_columns(use_holiday=True)[5:] == ["is_holiday"]
 
 
 def test_missing_capacity_is_learned_from_training_data_only(dataset: pd.DataFrame) -> None:
@@ -87,22 +91,26 @@ def test_main_saves_model_plot_and_report(
     bundle = joblib.load(model_path)
     assert bundle["info"]["data_source"] == "synthetic"
     assert bundle["info"]["horizon_min"] == 60
+    assert bundle["info"]["city"] == "zurich"  # the default city
     assert bundle["features"] == FEATURES and bundle["garages"] == sorted(GARAGES)
     assert bundle["info"]["test_mae"] > 0 and bundle["info"]["baseline_test_mae"] > 0
     svg = (docs / "feature_importance.svg").read_text()
     assert svg.startswith("<svg") and svg.count("<rect") == 1 + len(FEATURES)
     report = (docs / "model_report.md").read_text()
     assert "SYNTHETIC" in report and train.BASELINE in report
+    assert report.startswith("# Occupancy model Zurich")
 
 
-def test_weather_features_are_added(synthetic_db: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake_weather(start, end, location=None):
-        hours = pd.date_range(pd.Timestamp(start).floor("h"), end, freq="h")
-        return pd.DataFrame({"time": hours, "temperature_c": 5.0, "precipitation_mm": 0.2})
-
-    monkeypatch.setattr(train.weather_api, "get_hourly_weather", fake_weather)
-    data = train.load_dataset(synthetic_db, use_weather=True)
-    assert data["rain_mm"].notna().mean() > 0.99
+def test_load_dataset_keeps_only_the_garages_of_the_city(tmp_path: Path) -> None:
+    """All cities share one database: training takes the garages of one city only."""
+    db = tmp_path / "two_cities.db"
+    df = gen.generate(weeks=1, seed=1, end=END)
+    zurich = df[df["garage_id"] == GARAGES[0]]
+    basel = zurich.assign(garage_id="baselparkhauscity")
+    gen.write_db(pd.concat([zurich, basel]), db, seed=1)
+    assert set(train.load_dataset(db, city="basel")["garage"]) == {"baselparkhauscity"}
+    assert set(train.load_dataset(db, city="zurich")["garage"]) == {GARAGES[0]}
+    assert set(train.load_dataset(db)["garage"]) == {GARAGES[0], "baselparkhauscity"}  # no city: every garage
 
 
 def test_too_little_data_gives_a_helpful_error(tmp_path: Path) -> None:

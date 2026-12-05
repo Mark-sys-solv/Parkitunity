@@ -1,5 +1,7 @@
 streamlit>=1.50
 pandas>=2.0
-numpy>=1.26
+numpy>=2.0  # the model files were saved with numpy 2
 requests>=2.31
-scikit-learn>=1.4
+scikit-learn==1.9.1  # the version that trained models/*.pkl: the model files only load reliably with it
+altair>=5.0
+pydeck>=0.8
