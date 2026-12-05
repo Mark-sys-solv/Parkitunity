@@ -20,7 +20,7 @@ from src.ui.charts import comparison_text, mode_chart_data
 from src.ui.footer import ml_text
 from src.ui.garage_cards import free_markdown, no_forecast_note, share_free
 from src.ui.header import (ICON_PATH, LOGO_DARK_MODE, LOGO_LIGHT_MODE, STATIC_DIR, hero_slogan, hero_sub, logo_path,
-                           nav_links, nav_links_markdown, photo_credit_markdown)
+                           logo_url, nav_links, nav_links_markdown, photo_credit_markdown)
 from src.ui.overview import thousands
 from src.ui.map_view import (
     MAP_KEY,
@@ -581,6 +581,13 @@ def test_logo_follows_the_theme(monkeypatch: pytest.MonkeyPatch) -> None:
     # Streamlit only serves the folder "static" when this setting is on.
     with open(Path(__file__).parent.parent / ".streamlit" / "config.toml", "rb") as file:
         assert tomllib.load(file)["server"]["enableStaticServing"] is True
+
+
+def test_logo_is_sent_as_an_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As an address, Streamlit does not shrink the picture, so it stays sharp on retina screens.
+    assert logo_url() == "/app/static/" + LOGO_DARK_MODE
+    monkeypatch.setattr(theme, "is_light_mode", lambda: True)
+    assert logo_url() == "/app/static/" + LOGO_LIGHT_MODE
 
 
 # --- city switch, hero and overview (redesign) ------------------------------------------------

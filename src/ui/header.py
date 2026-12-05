@@ -25,6 +25,7 @@ ABOUT_ANCHOR = "about"
 # The logo and the city photos are in the folder "static". Streamlit serves the files of this folder at
 # the address "app/static/<file name>" ([server] enableStaticServing in .streamlit/config.toml).
 STATIC_DIR = Path(__file__).parent.parent.parent / "static"
+STATIC_URL = "/app/static/"  # the same folder as an address for the browser
 LOGO_LIGHT_MODE = "logo-light-mode.png"  # navy and blue letters, for the white page
 LOGO_DARK_MODE = "logo-dark-mode.png"  # white and light blue letters, for the dark page
 LOGO_SIZE_PX = (805, 137)  # width and height of the logo files
@@ -65,14 +66,22 @@ def logo_path() -> Path:
     return STATIC_DIR / LOGO_DARK_MODE
 
 
+def logo_url() -> str:
+    """The address of the logo file for the browser, e.g. "/app/static/logo-dark-mode.png"."""
+    return STATIC_URL + logo_path().name
+
+
 def render_logo(key: str, height_px: int) -> None:
     """The parkitunity logo (st.image) in a container with ``key``, ``height_px`` high.
 
     The width is calculated from the size of the file, so the picture keeps its shape.
+    The logo is given as an address, not as a file: with a file, Streamlit would shrink the
+    picture to the small width first, and it would look blurry on sharp (retina) screens.
+    With the address, the browser gets the large file and shrinks it itself, so it stays sharp.
     """
     width, height = LOGO_SIZE_PX
     with st.container(key=key, width="content"):
-        st.image(str(logo_path()), width=round(height_px * width / height))
+        st.image(logo_url(), width=round(height_px * width / height))
 
 
 def render_theme_switch() -> None:
@@ -105,7 +114,7 @@ def render_nav() -> None:
     On phones the city dropdown moves to its own line below (CSS in styles.py).
     """
     with st.container(horizontal=True, horizontal_alignment="distribute", vertical_alignment="center", key="nav"):
-        render_logo("logo", 28)
+        render_logo("logo", 32)
         with st.container(width="content", key="nav_city"):
             cities.render_city_switch()
         with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center",

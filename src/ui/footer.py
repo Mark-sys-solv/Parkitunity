@@ -68,7 +68,7 @@ def render_footer(city: str = cities.DEFAULT_CITY) -> None:
     """
     with st.container(key="footer"):
         st.header(plain(tr("Über Parkitunity", "About Parkitunity")), anchor=ABOUT_ANCHOR)
-        render_logo("footer_logo", 24)
+        render_logo("footer_logo", 28)
         with st.container(key="footer_text"):
             st.markdown(plain(footer_text()))
         st.caption(" · ".join(footer_notes(city)))

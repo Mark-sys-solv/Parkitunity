@@ -149,7 +149,7 @@ h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
     backdrop-filter: saturate(180%) blur(16px); -webkit-backdrop-filter: saturate(180%) blur(16px);
 }}
 /* Logo (header.render_logo): the picture is scaled to a fixed height; the width follows. */
-.st-key-logo img {{ display: block; height: 28px; width: auto; }}
+.st-key-logo img {{ display: block; height: 32px; width: auto; }}
 /* The city dropdown comes right after the logo; the links and switches are pushed to the right. */
 .st-key-nav {{ justify-content: flex-start !important; column-gap: 1.25rem; }}
 .st-key-nav > :last-child {{ margin-left: auto; }}
@@ -463,7 +463,7 @@ h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
 .st-key-footer h2 {{
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }}
-.st-key-footer_logo img {{ display: block; height: 24px; width: auto; }}
+.st-key-footer_logo img {{ display: block; height: 28px; width: auto; }}
 .st-key-footer_text p {{ margin: 0; color: {p['text_muted']}; font-size: 0.85rem; max-width: 46rem; line-height: 1.6; }}
 
 /* ---------- Smaller screens ---------- */
@@ -486,7 +486,7 @@ h1[id], h2[id], h3[id] {{ scroll-margin-top: 5.5rem; }}
     .st-key-nav > :has(.st-key-city) {{ order: 3; flex: 1 1 100%; }}
     .st-key-nav_city, .st-key-city {{ width: 100% !important; }}
     .st-key-nav_actions {{ gap: 0.6rem; }}
-    .st-key-logo img {{ height: 24px; }}
+    .st-key-logo img {{ height: 28px; }}
     [class*="st-key-hero_city_"] {{ min-height: 390px; border-radius: 22px; margin-top: 0.75rem; }}
     .st-key-hero_text {{ padding: 1.5rem 1.35rem 6rem; }}
     .st-key-hero_text h1 {{ font-size: 2.9rem; }}

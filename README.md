@@ -1,10 +1,10 @@
 # 🅿️ Parkitunity
 
-Group 9.6 – University project.
+Group 9.6 – HSG - Computer Science
 
 Parkitunity is a Streamlit app for Zurich that recommends **which parking garage to head for**
 (based on predicted free spots, walking distance and price) and compares whether
-**public transport would be faster or cheaper**.
+**public transport would be faster**.
 
 ## Setup
 
@@ -16,6 +16,7 @@ pip install -r requirements.txt     # streamlit, pandas, numpy, requests, scikit
 cp .env.example .env               # then set NOMINATIM_CONTACT (see "Data sources")
 streamlit run app.py
 ```
+To get the available data we accessed the following two API's
 
 No API keys needed. Parking occupancy ([ParkenDD](https://api.parkendd.de/Zuerich)) and
 transit connections ([transport.opendata.ch](https://transport.opendata.ch)) are live; if the
