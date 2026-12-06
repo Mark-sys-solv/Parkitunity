@@ -16,8 +16,8 @@ import pandas as pd
 import streamlit as st
 
 from src import config
-from src.data import database, geocoding, parking_api, prices
-from src.data.cities import registry
+from src.data import database, geocoding, prices
+from src.data.cities import registry, zurich
 from src.data.garages import fetch_garages
 from src.ml import predict
 from src.models import Location, TransitOption
@@ -363,7 +363,7 @@ def summarize_garages(garages: pd.DataFrame) -> dict:
 
     example_data = False
     for garage_id in garages["garage_id"]:
-        if parking_api.is_dummy(garage_id):
+        if zurich.is_dummy(garage_id):
             example_data = True
     return {"count": len(garages), "free": free, "capacity": capacity, "occupied_percent": occupied_percent,
             "cheapest": cheapest, "updated_at": updated_at, "example_data": example_data}

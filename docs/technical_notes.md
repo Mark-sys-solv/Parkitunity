@@ -263,8 +263,8 @@ files.
 | `build_candidates(start, ziel, departure=None, city="zurich") -> DataFrame` | `src/recommendation/candidates.py` | One row per garage: live data, travel times, price, forecast at arrival |
 | `rank_garages(candidates, priority, max_walk_min, enough_spots) -> DataFrame` | `src/recommendation/parking_score.py` | Same rows sorted, with `score` and `rank` |
 | `compare_modes(best, transit, parking_hours) -> dict` | `src/recommendation/mode_compare.py` | `{"car": {...}, "transit": {...}, "recommendation": "car" \| "transit" \| None}` (fields: `src/models.py`) |
-| `fetch_garages(city="zurich") -> list[Garage]` | `src/data/garages.py` | Garages of any city for the app (Zurich via `parking_api`, the others via `cities.registry`) |
-| `fetch_occupancy(retries=2) -> list[dict]` | `src/data/parking_api.py` | Raw Zurich occupancy per garage: `garage_id`, `name`, `free_spots`, `capacity`, `timestamp` (UTC), `lat`, `lon` |
+| `fetch_garages(city="zurich") -> list[Garage]` | `src/data/garages.py` | Garages of any city for the app (Zurich via `cities.zurich.fetch_garages`, the others via `cities.registry`) |
+| `fetch_occupancy(retries=2) -> list[dict]` | `src/data/cities/zurich.py` | Raw Zurich occupancy per garage: `garage_id`, `name`, `free_spots`, `capacity`, `timestamp` (UTC), `lat`, `lon` |
 | `load_city(city) -> DataFrame` | `src/data/cities/registry.py` | Standard table of one city (cached 60 s) |
 | `get_transit_options(origin, destination, departure_time=None) -> dict \| None` | `src/data/transit_api.py` | Best public transport connection: `duration_min`, `transfers`, `departure`, `arrival`, `sections` (cached 5 min) |
 | `get_drives(origin, destinations) -> list[(km, min)]` | `src/data/routing.py` | Drives to many destinations at once (OpenRouteService with a key, otherwise estimated) |

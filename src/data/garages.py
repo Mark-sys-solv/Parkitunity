@@ -2,7 +2,7 @@
 
 AI use: written with Claude Code (Anthropic) on 2026-12-03.
 
-- Zurich (the default) still comes from ``parking_api`` exactly as before:
+- Zurich (the default) comes from ``cities.zurich.fetch_garages``:
   ParkenDD and dummy garages if the API is down.
 - The other cities come from ``cities.registry`` (one adapter per city).
   A garage is offered only if its position, capacity and current number of
@@ -17,8 +17,8 @@ import logging
 import pandas as pd
 
 from src import config
-from src.data import parking_api, prices
-from src.data.cities import registry
+from src.data import prices
+from src.data.cities import registry, zurich
 from src.models import Garage, Location
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ def fetch_garages(city: str = config.DEFAULT_CITY) -> list[Garage]:
         One ``Garage`` per usable garage; may be empty for a city whose API is down.
     """
     if city == "zurich":
-        return parking_api.fetch_garages()
+        return zurich.fetch_garages()
     garages = to_garages(registry.load_city(city))
     for garage in garages:
         _CITY_OF_GARAGE[garage.id] = city
@@ -56,7 +56,7 @@ def get_garage(garage_id: str) -> Garage | None:
     """
     city = _CITY_OF_GARAGE.get(garage_id, "zurich")
     if city == "zurich":
-        return parking_api.get_garage(garage_id)
+        return zurich.get_garage(garage_id)
     for garage in fetch_garages(city):
         if garage.id == garage_id:
             return garage

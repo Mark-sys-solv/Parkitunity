@@ -11,7 +11,7 @@ import pandas as pd
 import streamlit as st
 
 from src import config
-from src.data import parking_api
+from src.data.cities import zurich
 from src.ui import backend, cities
 from src.ui.language import tr
 from src.ui.text import plain
@@ -297,7 +297,7 @@ def render_garage_cards(selected_id: str | None = None, city: str = cities.DEFAU
     top = ranking.head(config.CARDS_SHOWN)
     uses_dummy_data = False
     for garage_id in top["garage_id"]:
-        if parking_api.is_dummy(garage_id):
+        if zurich.is_dummy(garage_id):
             uses_dummy_data = True
     if uses_dummy_data:
         st.warning(tr("Die Live-Daten der Parkhäuser sind gerade nicht erreichbar. Du siehst Beispielwerte, keine echten Zahlen.",

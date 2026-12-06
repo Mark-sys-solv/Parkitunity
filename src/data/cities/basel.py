@@ -45,9 +45,11 @@ def fetch() -> pd.DataFrame:
         answer has an unexpected shape.
     """
     data = get_json(SOURCE.url, params={"limit": 100}, timeout=config.CITY_TIMEOUT_S, retries=1)
+    
     if not isinstance(data, dict) or not isinstance(data.get("results"), list):
         logger.error("%s: no usable parking data from %s", SOURCE.name, SOURCE.url)
         return empty_table()
+    
     return normalize(parse(data), SOURCE)
 
 

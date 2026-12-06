@@ -19,13 +19,13 @@ Code: `src/data/cities/` (one adapter per city), `src/data/garages.py` (garages 
 ## The cities in detail
 
 ### Zürich (unchanged)
-- Endpoint: `https://api.parkendd.de/Zuerich` (via `src/data/parking_api.py`, as before).
+- Endpoint: `https://api.parkendd.de/Zuerich` (read in `src/data/cities/zurich.py`).
 - Official source: <https://data.stadt-zuerich.ch/dataset/parkleitsystem>. The resource there is the RSS/XML
   feed `http://www.pls-zh.ch/plsFeed/rss` (CC0). ParkenDD mirrors exactly this feed.
 - **Why we keep ParkenDD:** the trained model, the history in the database and the prices in
   `data/garage_prices.csv` all use ParkenDD's garage ids (e.g. `zuerichparkhausurania`). Switching to the RSS feed would
   need new ids, new history and a new model, and would bring no new data.
-- `zurich.py` only turns the existing `parking_api.fetch_occupancy()` records into the standard table.
+- `zurich.py` reads ParkenDD (`fetch_occupancy()`), builds the `Garage` objects with dummy fallback for the app (`fetch_garages()`) and turns the records into the standard table (`fetch()`).
 
 ### Basel
 - Endpoint: `https://data.bs.ch/api/explore/v2.1/catalog/datasets/100088/records?limit=100`.

@@ -7,7 +7,8 @@ import pandas as pd
 import pytest
 
 from src import config
-from src.data import parking_api, routing
+from src.data import routing
+from src.data.cities import zurich
 from src.models import Garage, Location
 from src.recommendation import candidates as candidates_module
 from src.recommendation.candidates import COLUMNS, build_candidates
@@ -121,7 +122,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict:
         recorded[garage_id] = when
         return np.array([77])
 
-    monkeypatch.setattr(parking_api, "fetch_garages", lambda: GARAGES)
+    monkeypatch.setattr(zurich, "fetch_garages", lambda: GARAGES)
     monkeypatch.setattr(candidates_module, "predict_free", fake_predict_free)
     return recorded
 

@@ -14,8 +14,8 @@ import requests
 import streamlit as st
 
 from src import config
-from src.data import garages, geocoding, http_utils, parking_api, routing, transit_api
-from src.data.cities import registry
+from src.data import garages, geocoding, http_utils, routing, transit_api
+from src.data.cities import registry, zurich
 from src.ml import predict
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -48,7 +48,7 @@ def _blocked(*args, **kwargs) -> None:
 @pytest.fixture(autouse=True)
 def _isolate(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Clear caches, skip retry sleeps, use temp model/DB paths and block the network."""
-    parking_api._GARAGES_CACHE.clear()
+    zurich._GARAGES_CACHE.clear()
     registry.clear_cache()  # parking data of the other cities
     garages.clear()
     transit_api._CONNECTIONS_CACHE.clear()

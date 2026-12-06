@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 
 from notebooks import generate_synthetic_data as gen
-from src.data import database, parking_api
+from src.data import database
+from src.data.cities import zurich
 from src.ml import predict, train
 from src.models import Garage, Location
 from tests.test_train import GARAGES, tiny_models
@@ -201,7 +202,7 @@ def _live_garage(free_spots: int) -> Garage:
 
 def test_synthetic_db_ignores_real_live_value(use_trained, monkeypatch: pytest.MonkeyPatch) -> None:
     db, _ = use_trained
-    monkeypatch.setattr(parking_api, "get_garage", lambda gid: _live_garage(1))
+    monkeypatch.setattr(zurich, "get_garage", lambda gid: _live_garage(1))
     assert predict.predict_free(GARAGE, datetime.now())[0] == _latest(db)
 
 
@@ -210,7 +211,7 @@ def test_real_db_uses_live_value(use_trained, monkeypatch: pytest.MonkeyPatch, t
     real_db = tmp_path / "real.db"
     database.insert_records(database.load_history(GARAGE, db_path=db).to_dict("records"), real_db)
     monkeypatch.setattr(predict, "DB_PATH", real_db)
-    monkeypatch.setattr(parking_api, "get_garage", lambda gid: _live_garage(1))
+    monkeypatch.setattr(zurich, "get_garage", lambda gid: _live_garage(1))
     assert predict.predict_free(GARAGE, datetime.now())[0] == 1
 
 
@@ -266,10 +267,10 @@ def test_old_model_file_without_extra_models_still_works(use_trained, monkeypatc
 def test_every_garage_uses_the_model_of_its_city(use_trained, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import joblib
 
-    zurich = predict.load_model()
-    basel = dict(zurich, garages=["baselparkhauscity"], info=dict(zurich["info"], city="basel"))
+    zurich_model = predict.load_model()
+    basel_model = dict(zurich_model, garages=["baselparkhauscity"], info=dict(zurich_model["info"], city="basel"))
     basel_path = tmp_path / "model_basel.pkl"
-    joblib.dump(basel, basel_path)
+    joblib.dump(basel_model, basel_path)
     monkeypatch.setattr(predict, "BASEL_MODEL_PATH", basel_path)
     assert predict.has_model("zurich") and predict.has_model("basel")
     assert not predict.has_model("geneva")  # no history, so no model file at all

@@ -16,7 +16,7 @@ import pytest
 import requests
 
 from src import config
-from src.data import garages, geocoding, http_utils, parking_api
+from src.data import garages, geocoding, http_utils
 from src.data.cities import base, basel, bern, geneva, normalizer, registry, st_gallen, winterthur, zurich
 from src.data.cities.swiss_coords import lv95_to_wgs84
 from src.models import Location
@@ -227,10 +227,10 @@ def test_geneva(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_zurich_uses_the_existing_parkendd_integration(monkeypatch: pytest.MonkeyPatch) -> None:
     data = load_fixture("parkendd_zuerich.json")
-    monkeypatch.setattr(parking_api, "get_json", lambda *args, **kwargs: data)
+    monkeypatch.setattr(zurich, "get_json", lambda *args, **kwargs: data)
     set_now(monkeypatch, "2026-11-20 12:50")  # the recorded Zurich answer is from 12:41 UTC
     table = zurich.fetch()
-    records = parking_api.fetch_occupancy()
+    records = zurich.fetch_occupancy()
     assert sorted(table["garage_id"]) == sorted(r["garage_id"] for r in records)  # the same garages and ids
     assert table["available_spaces"].notna().all() and set(table["city"]) == {"zurich"}
 
@@ -435,7 +435,7 @@ def test_garages_of_another_city_and_lookup_by_id(monkeypatch: pytest.MonkeyPatc
 
 def test_zurich_is_unchanged_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "USE_DUMMY_DATA", True)
-    assert [g.id for g in garages.fetch_garages()] == [g.id for g in parking_api.fetch_garages()]
+    assert [g.id for g in garages.fetch_garages()] == [g.id for g in zurich.fetch_garages()]
     assert garages.get_garage("urania").name == "Parkhaus Urania"  # unknown ids are looked up in Zurich
 
 
@@ -450,10 +450,10 @@ def test_recommendation_and_forecast_work_for_another_city(monkeypatch: pytest.M
     assert list(table["free_at_arrival"]) == list(table["free_now"])
 
 
-def test_zurich_candidates_still_use_parking_api(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_zurich_candidates_use_the_zurich_garages(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(config, "USE_DUMMY_DATA", True)
     table = build_candidates(None, Location(47.37, 8.54))
-    assert set(table["garage_id"]) == {g.id for g in parking_api._DUMMY_GARAGES}
+    assert set(table["garage_id"]) == {g.id for g in zurich._DUMMY_GARAGES}
 
 
 # --- live APIs (only with RUN_LIVE_TESTS=1) -------------------------------------------------------------

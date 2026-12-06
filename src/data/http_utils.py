@@ -2,7 +2,8 @@
 
 AI use: ``get_text`` was written with Claude Code (Anthropic) on 2026-12-03,
 ``post_json`` and ``TimedCache`` with Claude Opus 5.5 on 2026-12-02
-(marked below). TODO(team): describe AI use for the rest of the file.
+Comment: to simplify the API request in each file get_json was written with
+the help of Claude Code as well
 
 All external API calls go through these functions (except the address search in
 ``geocoding.py``, which has its own rate limit), so timeouts, retries and error

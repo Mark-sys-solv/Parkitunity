@@ -195,7 +195,7 @@ def predict_free(garage_id: str, timestamps) -> np.ndarray:
         times = [timestamps]
     else:
         times = list(timestamps)
-    garage = garages.get_garage(garage_id)  # any city (garages.py); Zurich as before via parking_api
+    garage = garages.get_garage(garage_id)  # any city (garages.py); Zurich via cities/zurich.py
     history = _history(garage_id)
 
     values = []

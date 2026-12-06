@@ -6,7 +6,8 @@ AI citation: written with Claude Code (Anthropic) on 2026-12-03.
 import csv
 
 from src import config
-from src.data import parking_api, prices
+from src.data import prices
+from src.data.cities import zurich
 
 
 def read_rows() -> list[dict]:
@@ -47,6 +48,6 @@ def test_zurich_garages_get_the_real_price(monkeypatch) -> None:
     record = {"garage_id": "zuerichparkhaushauptbahnhof", "name": "Hauptbahnhof", "free_spots": 50,
               "capacity": 176, "timestamp": None, "lat": 47.3797, "lon": 8.5388}
     monkeypatch.setattr(config, "USE_DUMMY_DATA", False)
-    monkeypatch.setattr(parking_api, "fetch_occupancy", lambda retries=2: [record])
-    garage = parking_api.fetch_garages()[0]
+    monkeypatch.setattr(zurich, "fetch_occupancy", lambda retries=2: [record])
+    garage = zurich.fetch_garages()[0]
     assert garage.hourly_rate_chf == 4.0  # the old placeholder was 6.0
