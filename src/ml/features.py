@@ -1,8 +1,6 @@
 """Build the table the model learns from: one row per garage per 15 minutes.
 
-AI use: written with Claude (Anthropic), following the group's document
-"Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11); later
-changes are marked "AI citation" below.
+AI use: written with Claude (Anthropic), 
 
 Columns: ``time`` (Zurich time), ``garage``, ``capacity``, ``free``. On top come
 
@@ -65,7 +63,7 @@ def build_table(history: pd.DataFrame, extra_horizons_min: list[int] | None = No
         ``free_in_1h`` and one column per extra horizon. Slots without a
         measurement are NaN.
     """
-    # AI citation: the extra horizons were added with Claude Code (Anthropic) on 2026-11-28.
+    
     horizons = [FORECAST_HORIZON_MIN]
     if extra_horizons_min:
         horizons = horizons + list(extra_horizons_min)
