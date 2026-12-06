@@ -1,9 +1,8 @@
 """Driving times, walking times, distances and address search.
 
 AI use: ``get_drives`` and ``_ask_openrouteservice`` were written with
-Claude Opus 5.5 on 2026-12-02 (marked below). TODO(team): describe AI use for
-the rest of the file.
-
+Claude Opus 5.5 on 2026-12-02 (marked below). All further functions were also
+written with the help of Claud Code Opus 5.5
 Driving times:
 
 - With ``ROUTING_API_KEY`` in ``.env`` (free key from openrouteservice.org):

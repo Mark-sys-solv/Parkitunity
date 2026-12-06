@@ -14,7 +14,7 @@ import pandas as pd
 import streamlit as st
 
 from src import config
-from src.data import parking_api
+from src.data.cities import zurich
 from src.ui import backend, cities
 from src.ui.garage_cards import render_number
 from src.ui.language import tr
@@ -294,7 +294,7 @@ def render_forecast(garages: dict[str, dict], city: str = cities.DEFAULT_CITY) -
     free_at_arrival = int(garage["free_at_arrival"])
     arrival = pd.Timestamp(garage["arrival_time"]).tz_convert(config.ZURICH_TZ)
     # Example garages (API down) have no measurement.
-    no_live_data = pd.isna(garage["free_now"]) or parking_api.is_dummy(selected_id)
+    no_live_data = pd.isna(garage["free_now"]) or zurich.is_dummy(selected_id)
     free_now = None
     if not no_live_data:
         free_now = int(garage["free_now"])

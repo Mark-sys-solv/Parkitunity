@@ -1,6 +1,8 @@
 """Public transport connections via transport.opendata.ch.
 
-AI use: TODO(team): describe AI use.
+AI use: the transit API first was set up manually (as in Assignment 6) but as the application
+got more complex Claude Code implemented get_json into the file and rewrote the file 
+tailoredt to the application
 
 API docs: https://transport.opendata.ch/docs.html
 """

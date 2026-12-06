@@ -4,7 +4,7 @@ import pandas as pd
 import pytest
 
 from src import config
-from src.data import parking_api
+from src.data.cities import zurich
 from src.ui import backend
 from src.ui.garage_cards import card_labels, other_title
 
@@ -40,6 +40,6 @@ def test_free_color(free: int, color: str) -> None:
 
 
 def test_is_dummy() -> None:
-    assert parking_api.is_dummy("urania")
-    assert not parking_api.is_dummy("zuerichparkhausurania")
+    assert zurich.is_dummy("urania")
+    assert not zurich.is_dummy("zuerichparkhausurania")
     assert config.CARDS_SHOWN == 3

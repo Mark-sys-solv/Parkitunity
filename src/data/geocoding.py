@@ -1,7 +1,8 @@
 """Address search (geocoding) with OpenStreetMap Nominatim.
 
 AI use: the short name of the found place was added with Claude Code (Anthropic)
-on 2026-12-04 (marked below). TODO(team): describe AI use for the rest of the file.
+on 2026-12-04 (marked below). All further contributions have been written with the help
+of Claude Code
 
 Nominatim usage policy – please read before changing anything here:
 https://operations.osmfoundation.org/policies/nominatim/

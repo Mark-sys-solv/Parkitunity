@@ -1,31 +1,27 @@
-"""Bern: no live data yet - the operator only gives it out on request.
-
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
+"""Bern: no live data yet - the operator only gives it out on request. - request will be made in the coming future
 
 Checked on 2026-12-03 on https://www.bernparking.ch (Parkleitsystem Bern AG):
-"Das Zugreifen der Parkdaten von der Homepage über einen Roboter ist nicht
-gestattet. Wir bieten interessierten Diensten jedoch eine XML-Schnittstelle an.
-Es muss mindestens ein Link auf www.bernparking.ch erstellt werden. Der
-Wiederverkauf der Daten ist verboten."
+Eine XML-Schnittstelle wird angeboten
+Es muss mindestens ein Link auf www.bernparking.ch erstellt werden. Wiederverkauf der Daten ist verboten
 
-So: no scraping of the website. The XML interface needs a request to the
+The XML interface needs a request to the
 operator (contact on bernparking.ch); its address and format are not public.
 The open data of the city of Bern ("Parkplätze (öffentlich)") only lists
 parking places, without live occupancy.
 
-To add Bern later: ask for access, then write ``fetch()`` like in the other
-adapters and set ``status`` to ``LIVE``.
 """
 
 import pandas as pd
 
 from src.data.cities.base import PERMISSION_REQUIRED, CitySource, empty_table
 
+# already set up the basic infrastructure to set up the bern connection
+
 SOURCE = CitySource(
     key="bern",
     name="Bern",
     status=PERMISSION_REQUIRED,
-    url="",  # the XML interface is only given out on request
+    url="",  # the XML interface only given out on request
     data_format="XML (on request from the operator)",
     licence="operator's conditions: link to www.bernparking.ch required, no resale",
     attribution="Parkleitsystem Bern AG (www.bernparking.ch)",

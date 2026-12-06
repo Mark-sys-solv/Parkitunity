@@ -1,6 +1,6 @@
 """SQLite storage for logged garage occupancy.
 
-AI use: TODO(team): describe AI use.
+AI use: The following code was written with the help of Claude Code
 
 Timestamps are stored as UTC ISO 8601 strings (``2026-11-20T12:41:21Z``), so
 they sort and compare correctly as text. ``(garage_id, timestamp)`` is the
@@ -69,7 +69,7 @@ def insert_records(records, db_path: Path = DB_PATH) -> int:
     Args:
         records: A list of dicts with at least ``timestamp`` (datetime or ISO
             string), ``garage_id``, ``free_spots`` and optionally ``capacity``,
-            e.g. the output of ``parking_api.fetch_occupancy()``. Extra keys are ignored.
+            e.g. the output of ``cities.zurich.fetch_occupancy()``. Extra keys are ignored.
         db_path: The database file; default ``config.DB_PATH``.
 
     Returns:

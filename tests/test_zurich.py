@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from src.data import parking_api
+from src.data.cities import zurich
 from tests.conftest import load_fixture
 
 EXPECTED_KEYS = {"garage_id", "name", "free_spots", "capacity", "timestamp", "lat", "lon"}
@@ -11,12 +11,12 @@ EXPECTED_KEYS = {"garage_id", "name", "free_spots", "capacity", "timestamp", "la
 @pytest.fixture
 def parkendd_response(monkeypatch: pytest.MonkeyPatch) -> dict:
     data = load_fixture("parkendd_zuerich.json")
-    monkeypatch.setattr(parking_api, "get_json", lambda *a, **kw: data)
+    monkeypatch.setattr(zurich, "get_json", lambda *a, **kw: data)
     return data
 
 
 def test_fetch_occupancy_parses_records(parkendd_response: dict) -> None:
-    records = parking_api.fetch_occupancy()
+    records = zurich.fetch_occupancy()
     by_id = {r["garage_id"]: r for r in records}
 
     assert all(set(r) == EXPECTED_KEYS for r in records)
@@ -30,7 +30,7 @@ def test_fetch_occupancy_parses_records(parkendd_response: dict) -> None:
 
 
 def test_feed_quirks_are_cleaned(parkendd_response: dict) -> None:
-    by_id = {r["garage_id"]: r for r in parking_api.fetch_occupancy()}
+    by_id = {r["garage_id"]: r for r in zurich.fetch_occupancy()}
     # Feed reports 69 free of 59 total -> clipped to capacity.
     assert by_id["zuerichparkhausmaxbillplatz"]["free_spots"] == 59
     # total == 0 means unknown, missing coords stay None.
@@ -41,23 +41,23 @@ def test_feed_quirks_are_cleaned(parkendd_response: dict) -> None:
 
 def test_fetch_occupancy_returns_empty_list_when_api_down() -> None:
     # Network is blocked by conftest -> ConnectionError is handled.
-    assert parking_api.fetch_occupancy() == []
+    assert zurich.fetch_occupancy() == []
 
 
 def test_fetch_garages_skips_incomplete_lots(parkendd_response: dict) -> None:
-    ids = {g.id for g in parking_api.fetch_garages()}
+    ids = {g.id for g in zurich.fetch_garages()}
     assert "zuerichparkhausaccu" in ids
     assert "zuerichparkhaushafenenge" not in ids  # no coordinates / capacity
     assert "zuerichparkhauscrowneplaza" not in ids  # no coordinates
 
 
 def test_fetch_garages_falls_back_to_dummy_data() -> None:
-    garages = parking_api.fetch_garages()
-    assert [g.id for g in garages] == [g.id for g in parking_api._DUMMY_GARAGES]
+    garages = zurich.fetch_garages()
+    assert [g.id for g in garages] == [g.id for g in zurich._DUMMY_GARAGES]
 
 
 @pytest.mark.live
 def test_live_parkendd() -> None:
-    records = parking_api.fetch_occupancy()
+    records = zurich.fetch_occupancy()
     assert len(records) > 10
     assert all(r["free_spots"] >= 0 for r in records)

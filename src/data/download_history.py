@@ -1,6 +1,6 @@
 """Download the historical occupancy of all Zurich garages from ParkenDD.
 
-AI use: TODO(team): describe AI use.
+AI use: This file has been created with the help of Claude Code 
 
 Usage:
     python -m src.data.download_history                          # last 12 months
@@ -67,7 +67,7 @@ RAW_COLUMNS = ["timestamp", "garage_id", "free"]  # raw measurements, timestamp 
 def fetch_garage_list() -> pd.DataFrame:
     """All Zurich garages with metadata: id, name, lat, lon, total.
 
-    Unlike ``parking_api.fetch_occupancy`` this keeps garages that currently
+    Unlike ``cities.zurich.fetch_occupancy`` this keeps garages that currently
     send no data – they may still have a history.
 
     Returns:

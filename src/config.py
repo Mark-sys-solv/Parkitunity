@@ -1,7 +1,7 @@
 """Central configuration: paths, API endpoints and constants.
 
-AI use: the "Swiss cities" section was added with Claude Code (Anthropic) on
-2026-12-03 (marked below). TODO(team): describe AI use for the rest of the file.
+AI use: the This file has been created with the help of Claude Code (Anthropic) on
+2026-12-03 (marked below). It is made for clearer collection of our data gathering
 
 Secrets are read from a local ``.env`` file (see ``.env.example``). All
 assumptions of the recommendation (speeds, weights, prices, ...) are collected
