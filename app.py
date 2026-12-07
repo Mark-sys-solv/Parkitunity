@@ -30,7 +30,7 @@ from src.recommendation.parking_score import best_garage, rank_garages
 from src.ui import backend
 from src.ui.charts import render_mode_comparison
 from src.ui.forecast import render_forecast
-from src.ui.garage_cards import render_garage_cards, render_list_header
+from src.ui.garage_cards import DETAILS_CLICKS_KEY, SCROLL_TO_DETAILS_KEY, render_garage_cards, render_list_header
 from src.ui.cities import current_city, has_forecast, has_live_data, init_city
 from src.ui.footer import render_footer
 from src.ui.header import DETAILS_ANCHOR, ICON_PATH, RESULTS_ANCHOR, render_hero, render_nav
@@ -92,6 +92,11 @@ with st.container(key="page_notes"):  # notes as wide as the search bar
 # After "Find parking" the page scrolls down to the results, so the user sees that the search worked.
 if st.session_state.get(SUBMIT_KEY) and destination is not None:
     scroll_to_results(RESULTS_ANCHOR)
+# After "Details" on a card: scroll down to the details, so the user sees where they opened.
+# pop() reads the note and removes it, so the page scrolls only once per click.
+# AI citation: added with Claude Code (Anthropic) on 2026-12-07.
+if st.session_state.pop(SCROLL_TO_DETAILS_KEY, False):
+    scroll_to_results(DETAILS_ANCHOR)
 
 # --- Overview: the city right now --------------------------------------------------------
 render_overview(city)
@@ -203,7 +208,8 @@ if by_id:
         forecast_tab, compare_tab, table_tab = st.tabs(
             [tr("Belegungsprognose", "Occupancy forecast"), tr("Auto oder ÖV", "Car or public transport"),
              tr("Alle Parkhäuser", "All car parks")],
-            key="detail_tabs",
+            # A new key after every "Details" click opens the first tab, the forecast (see select_garage).
+            key=f"detail_tabs_{st.session_state.get(DETAILS_CLICKS_KEY, 0)}",
         )
         with forecast_tab:
             render_forecast(by_id, city)

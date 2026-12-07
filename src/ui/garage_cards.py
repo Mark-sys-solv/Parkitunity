@@ -83,13 +83,27 @@ def card_labels(top: pd.DataFrame, priority: str) -> list[str]:
     return labels
 
 
+# Session state keys that the "Details" button sets for app.py.
+SCROLL_TO_DETAILS_KEY = "scroll_to_details"  # True right after a click: app.py scrolls down to the details
+DETAILS_CLICKS_KEY = "details_clicks"  # number of clicks: part of the key of the detail tabs in app.py
+
+
 def select_garage(garage_id: str) -> None:
     """Show this garage on the map and in the details (callback of the "Details" button).
+
+    Also asks app.py to scroll down to the details and to open the tab "Occupancy
+    forecast", so the user sees what the button did.
+
+    AI citation: scrolling and opening the forecast tab added with Claude Code (Anthropic) on 2026-12-07.
 
     Args:
         garage_id: Id of the garage.
     """
     st.session_state["selected_garage"] = garage_id
+    st.session_state[SCROLL_TO_DETAILS_KEY] = True
+    # A new key makes the tabs a new element, and a new tabs element always opens on its
+    # first tab, the forecast (even if another tab was open before).
+    st.session_state[DETAILS_CLICKS_KEY] = st.session_state.get(DETAILS_CLICKS_KEY, 0) + 1
 
 
 def render_number(text: str, label: str, key: str, color: str = "") -> None:

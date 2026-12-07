@@ -244,10 +244,11 @@ def _render_place_status(origin: Location | None, destination: Location | None, 
 
 
 def scroll_to_results(anchor_id: str) -> None:
-    """After "Find parking": scroll the page smoothly down to the heading with id ``anchor_id``.
+    """Scroll the page smoothly down to the heading with id ``anchor_id``.
 
-    Without it the results appear below the visible part of the page and the user does not
-    notice that the search worked. Streamlit has no command to scroll, so a small script is
+    Used after "Find parking" (to the results) and after "Details" on a card (to the details).
+    Without it the new content appears below the visible part of the page and the user does
+    not notice that the click worked. Streamlit has no command to scroll, so a small script is
     added with ``st.html``. Only call it in the run right after the button was pressed.
 
     Args:
