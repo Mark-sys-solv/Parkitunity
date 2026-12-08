@@ -1,6 +1,6 @@
 """Build the table of all garages that could be used for a trip.
 
-AI use: written with Claude (Anthropic).
+AI use: written with the help of Claude Opus 5.5
 
 For every garage of the city: drive there, forecast at arrival, walk to the
 destination and price. ``parking_score.rank_garages`` then sorts this table.

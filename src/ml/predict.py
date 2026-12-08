@@ -1,38 +1,63 @@
-"""Occupancy prediction: the only place where forecasts are calculated.
+"""Occupancy forecast: predicts how many parking spaces will be free.
 
-AI use: written with Claude (Anthropic), following the group's document
-"Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11); later
-changes are marked "AI citation" below.
+All forecasts in the app are calculated here and nowhere else.
 
-The main model answers "how many spaces are free in 1 hour?". Extra models
-answer the same for later arrivals (``LONG_HORIZONS_MIN``: 2, 3, 4 and 6 hours).
-The app needs any arrival time, so ``predict_free(garage_id, timestamps)`` does this:
+AI use: written with the help of Claude Opus 5.5 (Anthropic).
+The parts it wrote are marked "AI citation" in the code below.
 
-1. Now: the latest measurement.
-2. Within the next hour: on the straight line from the measurement (now) to the
-   model's forecast (in 1 hour). So the forecast always starts exactly at the
-   live value, and the correction towards it fades out linearly within 60
-   minutes. After exactly 1 hour only the model counts.
-3. Between two models (e.g. 1 h and 2 h): the "typical week" (average free
-   spaces at the same weekday and time over the last weeks), corrected by how
-   much the two models differ from normal - blended linearly from the first
-   model's difference to the second's. At 90 min both count half, at exactly
-   2 hours only the 2-hour model counts. (Measured on 5 weeks of real data,
-   this beats step 4 alone clearly from 2 hours on.)
-4. After the last model (or without extra models): the typical week, corrected
-   by the last model's difference from normal. This correction fades out
-   (half-life ~1 h).
+Models
+------
+- Main model: predicts the free spaces 1 hour from now.
+- Extra models: predict the free spaces 2, 3, 4 and 6 hours from now.
+  They are stored in the model file (``bundle["long_models"]``);
+  older model files have none.
 
-The parts meet in the same points, so the curve has no jumps. (An earlier
-version went BACKWARDS from the model's forecast along the typical week. While
-a garage was filling up, this gave far too many free spaces for the first
-minutes, e.g. 130 measured -> 168 -> 129.)
+Each model only predicts one fixed time (1 h, 2 h, ...), but users can
+pick any arrival time. ``predict_free(garage_id, timestamps)`` fills the
+gaps between these fixed points:
 
-Without model or history, the current live value is returned.
+    now ───── 1 h ───── 2 h ───── 3 h ───── 4 h ───── 6 h ───── later
+    latest    model     model     model     model     model
 
-Every city with history has its own model file (Zurich: ``model.pkl``, Basel:
-``model_basel.pkl``, see ``model_paths``); a garage uses the model that knows it.
-The other cities have no model, so their "forecast" is the current value.
+1. Now: return the latest measurement (live value or database,
+   at most 30 minutes old).
+
+2. Between now and 1 hour: draw a straight line from the latest
+   measurement to the 1-hour forecast. At 30 min the result is halfway.
+
+3. Between two models (e.g. 1 h and 2 h): start from the "typical week",
+   the average number of free spaces at the same weekday and time over
+   the last 4 weeks (public holidays count as Sundays). Then shift it
+   up or down by how far the models differ from that normal value. The
+   shift moves smoothly from the 1-hour model's difference to the 2-hour
+   model's difference (at 90 min, each counts half). On 5 weeks of real
+   data this was clearly more accurate than step 4 alone from 2 hours on.
+
+4. After the last model: use the typical week, shifted by the last
+   model's difference from normal. This shift halves roughly every hour,
+   so far in the future the forecast becomes the typical week.
+
+Each part ends exactly where the next one starts, so the curve never jumps.
+
+Why not the old approach? An earlier version started at the 1-hour forecast
+and went BACKWARDS along the typical week. When a garage was filling up,
+it predicted far too many free spaces for the first few minutes
+(e.g. 130 measured -> 168 -> 129).
+
+Special cases
+-------------
+- Times in the past: return what was measured then.
+- No model for this garage, or the latest measurement is older than
+  30 minutes: skip the models and go straight to step 4, starting from
+  the latest measurement instead of a model forecast.
+- Little or no history (e.g. Geneva, only the live value): the result
+  is the live value (0 if the garage is unknown).
+
+Which cities use the model?
+------------
+Each city with history has its own model file (Zurich: ``model.pkl``,
+Basel: ``model_basel.pkl``, see ``model_paths``). A garage uses the model
+that was trained on it (``_bundle_for``).
 """
 
 import logging

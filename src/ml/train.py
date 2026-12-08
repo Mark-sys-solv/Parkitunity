@@ -1,7 +1,6 @@
 """Train the model: how many spaces will be free in 1 hour?
 
-AI use: written with Claude (Anthropic), following the group's document
-"Parkitunity: The Machine Learning Pattern" (FCS Assignments 10 and 11); later
+AI use: written with Claude (Anthropic); later
 changes are marked "AI citation" below.
 
 Usage:
@@ -11,7 +10,7 @@ Usage:
     python -m src.ml.train --long-horizons          # only the 1-hour model (faster)
     python -m src.ml.train --city basel             # the model of Basel (models/model_basel.pkl)
 
-Steps (the Assignment 11 pattern):
+
 1. Build the table: one row per garage per 15 minutes, target ``free_in_1h``.
 2. Split by TIME, never randomly: oldest = train, next = validation, newest = test.
    (Rows 15 minutes apart are nearly identical - shuffling would leak the answer.)

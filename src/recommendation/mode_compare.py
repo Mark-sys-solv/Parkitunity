@@ -1,6 +1,6 @@
 """Compare driving + parking with public transport for one trip.
 
-AI use: written with Claude (Anthropic).
+AI use: written with the help of Claude Opus 5.5 (Anthropic).
 
 - Car: rank 1 of the ranking; time = drive + walk,
   costs = 2 x drive_km x costs per km + hourly rate x length of stay.

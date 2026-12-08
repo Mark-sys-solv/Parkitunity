@@ -1,6 +1,6 @@
 """Build the table the model learns from: one row per garage per 15 minutes.
 
-AI use: written with Claude (Anthropic), 
+AI use: written with the help of Claude OPUS 5.5, 
 
 Columns: ``time`` (Zurich time), ``garage``, ``capacity``, ``free``. On top come
 

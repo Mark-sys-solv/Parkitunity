@@ -1,7 +1,7 @@
 # Parkitunity 
 
 **Group 9.6 – HSG, Computer Science (FCS)**
-Team: TODO(team): add the names of all team members.
+Team: Mark Satmer, Fabio Lymann, Loic Kofler, Hendrick, Alexandra
 
 Parkitunity is a Streamlit web app that helps drivers in Swiss cities decide **where to park** and
 **whether to drive at all**. The user enters a start, a destination and a departure time. The app loads
@@ -9,7 +9,7 @@ the live occupancy of every car park in the city and uses a machine learning mod
 spaces will still be free when the driver arrives at each one. It ranks the car parks by travel time,
 price and expected free spaces, and compares the best car park with the next public transport
 connection. Zurich and Basel have an ML forecast; Geneva, St. Gallen and Winterthur show live occupancy
-only; Bern is "coming soon".
+only; Bern is not added yet but"coming soon".
 
 Detailed implementation notes: [docs/technical_notes.md](docs/technical_notes.md).
 
