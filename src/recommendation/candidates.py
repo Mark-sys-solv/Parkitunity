@@ -67,7 +67,6 @@ def build_candidates(start: Location | None, ziel: Location, trip_time: datetime
         drive_km, drive_min = drives[i]
         walk_min = routing.get_walking_time(garage.location, ziel)
         if arrive_by:
-            # AI citation: arrival time added with Claude Code (Anthropic) on 2026-12-09.
             # To be at the destination on time, the driver must park before it by the walking time.
             arrival_time = trip_time - timedelta(minutes=walk_min)
         else:
