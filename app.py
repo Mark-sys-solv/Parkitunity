@@ -1,6 +1,7 @@
 """Parkitunity – Streamlit entry point.
 
-AI use: TODO(team): describe AI use.
+AI use: This file was created with the help of Claude Code (Anthropic).
+AI was used to structure the user interface, integrate the individual UI components and improve the layout.
 
 Run with:  streamlit run app.py
 This file only composes the UI; logic lives in ``src/``, cached data access
