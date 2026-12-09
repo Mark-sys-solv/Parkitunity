@@ -1,6 +1,8 @@
 """Build the table the model learns from: one row per garage per 15 minutes.
 
-AI use: written with the help of Claude OPUS 5.5. 
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic). 
+We chose the features ourselves (time of day, weekday, current free spaces). 
+Claude helped us turn them into code and add the extra horizons (2-6 h).
 
 Columns: ``time`` (Zurich time), ``garage``, ``capacity``, ``free``. On top come
 

@@ -1,6 +1,8 @@
 """Compare driving + parking with public transport for one trip.
 
-AI use: written with the help of Claude Opus 5.5 (Anthropic).
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic).
+We defined the ranking rules ourselves (distance, free spaces, price, car vs. public transport).
+Claude helped us implement and test them.
 
 - Car: rank 1 of the ranking; time = drive + walk,
   costs = parking costs only: hourly rate x length of stay (no fuel costs).

@@ -8,7 +8,9 @@
 #  it with the real database.                                              #
 ############################################################################
 
-AI use: written with the help of Claude OPUS 5.5. 
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic).
+We needed test data before the real history was available. 
+Claude helped us write the generator; we chose the patterns (rush hours, weekends).
 
 The data imitates real patterns (daily/weekly rhythm, shopping Saturdays,
 office hours, events, holidays, sensor gaps and noise), using the real Zurich

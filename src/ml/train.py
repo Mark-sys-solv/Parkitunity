@@ -1,6 +1,8 @@
 """Train the model: how many spaces will be free in 1 hour?
 
-AI use: written with Claude (Anthropic).
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic).
+We set up the time-based split and the "same as now" baseline ourselves. 
+Claude helped us write the k-NN training loop, the per-city models and the report.
 
 Usage:
     python -m src.ml.train                          # real data (config.DB_PATH)

@@ -2,7 +2,9 @@
 
 All forecasts in the app are calculated here and nowhere else.
 
-AI use: written with the help of Claude Opus 5.5 (Anthropic).
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic).
+We decided how a forecast should be built (model + typical week).
+Claude helped us code the four steps and the blending between two models.
 
 Models
 ------
