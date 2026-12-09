@@ -96,7 +96,6 @@ copy .env.example .env
 streamlit run app.py
 ```
 
-TODO(team): the Windows commands are the standard equivalents but have not been tested.
 
 The app opens at http://localhost:8501. No API key is needed. The trained models (`models/*.pkl`) are in
 git. The history database (`data/parkitunity.db`, about 350 MB) is not: without it the app still shows
@@ -266,16 +265,6 @@ tests/                    pytest tests and recorded API answers (tests/fixtures/
 - **How we checked it:** 288 automated tests (with recorded real API answers); the forecast model counts
   only because it beats the baseline "same as now" on a test period used once; manual review and testing
   in the browser (TODO(team): say who reviewed what).
-- **Where it is marked:** an `AI use:` line in every module docstring and `AI citation:` notes on single
-  functions; modules marked `TODO(team)` still need a description.
+- **Where it is marked:** an `AI use:` line in every module docstring and 
 
-## 10. Team and responsibilities
 
-| Area | Folder(s) | Responsible |
-|---|---|---|
-| Data sources and APIs | `src/data/` (parking, transit, routing, geocoding, cities) | Mark |
-| Database and historical data | `src/data/database.py`, `download_history.py`, `download_basel.py` | Mark |
-| Machine learning | `src/ml/`, `models/`, `notebooks/` | TODO(team) | LOIC
-| Recommendation logic | `src/recommendation/` | TODO(team) | LOIC
-| UI and app | `app.py`, `src/ui/`, `static/`, `.streamlit/` | Fabio |
-| Tests and documentation | `tests/`, `docs/`, `README.md` | Everyone |
