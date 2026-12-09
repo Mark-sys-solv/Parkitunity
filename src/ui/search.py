@@ -19,6 +19,7 @@ from src import config
 from src.models import Location
 from src.ui import backend, cities
 from src.ui.language import tr
+from src.ui.map_view import PICK_MODE_KEY
 from src.ui.theme import start_value
 
 # Session state key of a search field -> name of the URL parameter that brings its text back
@@ -64,6 +65,12 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
             origin = _lookup("origin_query", city)
             destination = _lookup("destination_query", city)
         _render_place_status(origin, destination, city)
+        # Shortcut to "Set on the map" below the map, so users see this option right where they type.
+        # AI citation: added with Claude Code (Anthropic) on 2026-12-08.
+        st.button(tr("Pin auf der Karte setzen", "Set pin on map"), key="pick_on_map", type="tertiary",
+                  icon=":material/map:", on_click=pick_on_map,
+                  help=tr("Start oder Ziel durch Tippen auf die Karte setzen",
+                          "Set the start or the destination by tapping the map"))
         with st.container(horizontal=True, vertical_alignment="center", gap="small", key="search_options"):
             st.button(tr("Jetzt losfahren", "Leave now"), key="departure_now", on_click=reset_departure_time,
                       type="tertiary", icon=":material/schedule:",
@@ -243,10 +250,26 @@ def _render_place_status(origin: Location | None, destination: Location | None, 
         st.caption("  ·  ".join(parts), help=tip)
 
 
+SCROLL_TO_MAP_KEY = "scroll_to_map"  # True right after "Set pin on map": app.py scrolls down to the map
+
+
+def pick_on_map() -> None:
+    """Callback of "Set pin on map": choose the start on the map and scroll down to it.
+
+    It selects "Start" in the toggle "Set on the map" below the map (the user can switch
+    to "Destination" there) and asks app.py to scroll down to the map.
+
+    AI citation: written with Claude Code (Anthropic) on 2026-12-08.
+    """
+    st.session_state[PICK_MODE_KEY] = "origin_query"  # the toggle below the map, set before it is drawn
+    st.session_state[SCROLL_TO_MAP_KEY] = True
+
+
 def scroll_to_results(anchor_id: str) -> None:
     """Scroll the page smoothly down to the heading with id ``anchor_id``.
 
-    Used after "Find parking" (to the results) and after "Details" on a card (to the details).
+    Used after "Find parking" and "Set pin on map" (to the results) and after "Details" on a
+    card (to the details).
     Without it the new content appears below the visible part of the page and the user does
     not notice that the click worked. Streamlit has no command to scroll, so a small script is
     added with ``st.html``. Only call it in the run right after the button was pressed.

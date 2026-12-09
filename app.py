@@ -47,7 +47,7 @@ from src.ui.map_view import (
 from src.ui.mode_cards import render_mode_cards, verdict_text
 from src.ui.overview import render_coming_soon, render_overview, render_section_head
 from src.ui.priority import render_priority
-from src.ui.search import SUBMIT_KEY, init_search_state, render_search, scroll_to_results
+from src.ui.search import SCROLL_TO_MAP_KEY, SUBMIT_KEY, init_search_state, render_search, scroll_to_results
 from src.ui.styles import inject_styles
 from src.ui.text import plain
 
@@ -91,6 +91,10 @@ with st.container(key="page_notes"):  # notes as wide as the search bar
 
 # After "Find parking" the page scrolls down to the results, so the user sees that the search worked.
 if st.session_state.get(SUBMIT_KEY) and destination is not None:
+    scroll_to_results(RESULTS_ANCHOR)
+# After "Set pin on map" in the search bar: scroll down to the map (once per click, like "Details" below).
+# AI citation: added with Claude Code (Anthropic) on 2026-12-08.
+if st.session_state.pop(SCROLL_TO_MAP_KEY, False):
     scroll_to_results(RESULTS_ANCHOR)
 # After "Details" on a card: scroll down to the details, so the user sees where they opened.
 # pop() reads the note and removes it, so the page scrolls only once per click.
