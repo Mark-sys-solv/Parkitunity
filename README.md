@@ -257,7 +257,9 @@ tests/                    pytest tests and recorded API answers (tests/fixtures/
 
 - **Tools:** Claude and Claude Code (Anthropic) with the model Claude Opus 5.5.
 - **Used for (as recorded in the code):** the ML code (following the group's document "Parkitunity: The
-  Machine Learning Pattern"), the city adapters (unified process of data), the price table, the Basel download, most UI components (redesign, light mode, phone layout) and all test files. Docstrings, comments were reviewed with Claude Code. First ReadMe draft wirtten by Claude Opus 5.5.
+  Machine Learning Pattern"), the city adapters (unified process of data), the price table, the Basel download,
+  most UI components (redesign, light mode, phone layout) and all test files. Docstrings, 
+  comments were reviewed with Claude Code. First ReadMe draft wirtten by Claude Opus 5.5.
 - **How we checked it:** 288 automated tests (with recorded real API answers); the forecast model counts
   only because it beats the baseline "same as now" on a test period used once; manual review and testing
   in the browser, reviewing code lines, reviewing/ writing docstrings. Reviewing ReadMe
