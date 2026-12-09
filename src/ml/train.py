@@ -1,8 +1,6 @@
 """Train the model: how many spaces will be free in 1 hour?
 
-AI use: written with Claude (Anthropic); later
-changes are marked "AI citation" below.
-
+AI use: written with Claude (Anthropic).
 Usage:
     python -m src.ml.train                          # real data (config.DB_PATH)
     python -m src.ml.train --db data/synthetic.db   # development with synthetic data
@@ -249,7 +247,6 @@ def train_long_horizons(data: pd.DataFrame, columns: list[str], horizons: list[i
                         medians: dict, validation_days: int = VALIDATION_DAYS, test_days: int = TEST_DAYS):
     """Steps 2 to 4 again for every later arrival: one model per horizon.
 
-    AI citation: written with Claude Code (Anthropic) on 2026-11-28.
 
     Each horizon gets its own time split (the gap at the borders is as long as
     the horizon) and its own model comparison on the validation set. Only the
