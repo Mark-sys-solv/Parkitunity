@@ -1,8 +1,8 @@
 """Bern: no live data yet - the operator only gives it out on request. - request will be made in the coming future
 
 Checked on 2026-12-03 on https://www.bernparking.ch (Parkleitsystem Bern AG):
-Eine XML-Schnittstelle wird angeboten
-Es muss mindestens ein Link auf www.bernparking.ch erstellt werden. Wiederverkauf der Daten ist verboten
+An XML interface is available
+At least one link has to be created with www.bernparking.ch  Reselling the data is not allowed
 
 The XML interface needs a request to the
 operator (contact on bernparking.ch); its address and format are not public.

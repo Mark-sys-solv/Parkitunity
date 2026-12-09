@@ -1,6 +1,6 @@
 """Basel: live occupancy from Open Data Basel-Stadt (dataset 100088).
 
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic) on 2026-12-03.
 
 Checked on 2026-12-03: https://api.parkendd.de/Basel still answers, but its data
 stopped on 2026-11-18 (``last_updated``). ParkenDD itself names this dataset of

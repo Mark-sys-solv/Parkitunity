@@ -1,6 +1,6 @@
 """All cities in one place: the description of every city and the parking data of one city.
 
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic) on 2026-12-03.
 
 Usage::
 
@@ -13,8 +13,10 @@ Every city is asked at most once per ``CITY_CACHE_TTL_S`` seconds. If a
 city's API fails (or its adapter has a bug), that city simply has no rows;
 the app keeps running.
 
-To add a city: write an adapter with ``SOURCE`` and ``fetch()`` (see basel.py)
-and add it to ``ADAPTERS`` below.
+is the one place the app goes for city data: it maps each city key 
+to its adapter, and load_city() fetches that city's standard 
+garage table and caches it, returning an empty table if the API fails.
+
 """
 
 import logging

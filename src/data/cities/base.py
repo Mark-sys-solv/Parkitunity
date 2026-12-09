@@ -1,8 +1,8 @@
 """What every city adapter shares: the standard table and the description of a source.
 
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
-
-Every adapter (``zurich.py``, ``basel.py``, ...) downloads the data of one city
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic) on 2026-12-03.
+holds what every adapter shares:
+ (``zurich.py``, ``basel.py``, ...) downloads the data of one city
 and turns it into the same table with the columns ``COLUMNS`` below (see
 ``normalizer.normalize``). A value the source does not provide stays empty
 (NaN / NaT / None); nothing is invented.

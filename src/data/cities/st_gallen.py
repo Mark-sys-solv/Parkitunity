@@ -1,6 +1,6 @@
 """St. Gallen: live occupancy from the open data portal of the city of St. Gallen.
 
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic) on 2026-12-03.
 
 Dataset "Freie Parkplätze in der Stadt St.Gallen" of PLS Parkleitsystem
 St.Gallen AG. Checked on 2026-12-03: 14 garages, updated every minute, with

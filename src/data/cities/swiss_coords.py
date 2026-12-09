@@ -1,6 +1,6 @@
 """Convert Swiss map coordinates (LV95, EPSG:2056) to GPS coordinates (WGS84).
 
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic) on 2026-12-03.
 
 Swiss geodata often uses LV95 coordinates in metres, e.g. (2600000, 1200000)
 for the old observatory in Bern. Maps and the rest of the app use WGS84

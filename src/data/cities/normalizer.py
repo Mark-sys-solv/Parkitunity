@@ -1,6 +1,6 @@
 """Turn the garages of one city into the standard table (``base.COLUMNS``).
 
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with th help of Claude Code Opus 5.5 (Anthropic) on 2026-12-03.
 
 The adapters only rename the fields of their source (e.g. "frei" -> "available_spaces")
 and give the result to ``normalize``. All cleaning happens here, the same way for

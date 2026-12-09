@@ -1,6 +1,6 @@
 """Geneva: live occupancy from the ArcGIS FeatureServer of the canton (SITG).
 
-AI use: written with Claude Code (Anthropic) on 2026-12-03.
+AI use: written with the help of Claude Code Opus 5.5 (Anthropic) on 2026-12-03.
 
 Checked on 2026-12-03:
 - The FeatureServer ``Hosted/Parkings_LAST`` answers public queries without a
