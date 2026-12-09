@@ -1,7 +1,7 @@
 # Parkitunity 
 
 **Group 9.6 – HSG, Computer Science (FCS)**
-Team: Mark Satmer, Fabio Lymann, Loic Kofler, Hendrick, Alexandra
+Team: Mark Satmer, Fabio Lymann, Loic Kofler, Hendrick Moor, Alexandra Juchler
 
 Parkitunity is a Streamlit web app that helps drivers in Swiss cities decide **where to park** and
 **whether to drive at all**. The user enters a start, a destination and a departure or arrival time. The app loads
@@ -128,7 +128,7 @@ RUN_LIVE_TESTS=1 pytest -m live         # also call the real APIs (7 tests, need
 Without `RUN_LIVE_TESTS=1` the 7 live tests are skipped, so a normal run ends with
 "281 passed, 7 skipped".
 
-## 5. Data sources and licences Mark 
+## 5. Data sources and licences 
 
 The app combines several external sources:
 
@@ -150,7 +150,7 @@ The app combines several external sources:
 Bern has no data source: its operator shares the data only on request. How each source was checked:
 [docs/swiss_parking_sources.md](docs/swiss_parking_sources.md).
 
-## 6. ML model Loic 
+## 6. ML model
 
 **What it predicts:** the number of free spaces in one car park **1 hour ahead** (regression, target
 `free_in_1h`). Extra models predict 2, 3, 4 and 6 hours ahead; the app combines them into a value for any

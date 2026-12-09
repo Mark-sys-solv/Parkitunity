@@ -1,6 +1,6 @@
 """UI data layer: cached backend calls.
 
-AI use: This file was created with the help of Claude Code (Anthropic).
+AI use: This file was created with the help of Claude Code Opus 5.5 (Anthropic).
 AI was used to integrate API and model calls into the user interface.
 
 The API and model calls of the app go through this module (only the model

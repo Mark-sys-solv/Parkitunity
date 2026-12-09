@@ -1,6 +1,6 @@
 """City switch: the cities in the navigation bar and the photo of each city in the hero.
 
-AI use: written with Claude Opus 5.5 on 2026-12-03.
+AI use: written with the help of Claude Opus 5.5 on 2026-12-03.
 
 Which cities have live parking data comes from the data layer
 (``src/data/cities/registry.py``): Zurich, Basel, Geneva, St. Gallen and

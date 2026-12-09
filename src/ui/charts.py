@@ -1,6 +1,6 @@
 """Bar chart car vs. public transport (``st.vega_lite_chart``).
 
-AI use: AI use: This file was created with the help of Claude Code (Anthropic).
+AI use: AI use: This file was created with the help of Claude Code Opus 5.5 (Anthropic).
 AI was used to prepare the comparison data and create a bar chart
 visualising the travel times of car and public transport.
 

@@ -2,7 +2,7 @@
 
 AI use: the transit API first was set up manually (as in Assignment 6) but as the application
 got more complex Claude Code implemented get_json into the file and rewrote the file 
-tailoredt to the application
+tailored and it to the application
 
 API docs: https://transport.opendata.ch/docs.html
 """
