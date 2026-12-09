@@ -8,6 +8,8 @@
 #  it with the real database.                                              #
 ############################################################################
 
+AI use: written with the help of Claude OPUS 5.5. 
+
 The data imitates real patterns (daily/weekly rhythm, shopping Saturdays,
 office hours, events, holidays, sensor gaps and noise), using the real Zurich
 garage ids and capacities so the app can use a model trained on it.

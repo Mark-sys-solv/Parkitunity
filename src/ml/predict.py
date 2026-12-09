@@ -3,7 +3,6 @@
 All forecasts in the app are calculated here and nowhere else.
 
 AI use: written with the help of Claude Opus 5.5 (Anthropic).
-The parts it wrote are marked "AI citation" in the code below.
 
 Models
 ------
@@ -340,7 +339,6 @@ def _between_models(history: pd.DataFrame, target: pd.Timestamp, time_a: pd.Time
                     time_b: pd.Timestamp, value_b: float) -> float:
     """Step 3: estimate between two model forecasts (``time_a`` < ``target`` <= ``time_b``).
 
-    AI citation: written with Claude Code (Anthropic) on 2026-11-28.
 
     The typical week gives the shape of the day, the two models say how much
     today differs from it. That difference is blended linearly from the first
