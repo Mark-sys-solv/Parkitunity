@@ -1,6 +1,6 @@
 """Rank parking garages by what matters to the driver (pure functions, no Streamlit).
 
-AI use: written with Claude (Anthropic).
+AI use: written with help of Claude Opus 5.5 (Anthropic).
 
 Every criterion is scaled to 0 (worst garage) ... 1 (best garage) and the
 score is the weighted sum. The weights per priority are in ``config.PRIORITY_WEIGHTS``.

@@ -158,7 +158,7 @@ def test_mode_chart_data_handles_missing_options() -> None:
 def test_comparison_text_shows_no_transit_price() -> None:
     transit = {"available": True, "total_min": 22, "wait_min": 0, "transfers": 0}
     text = comparison_text(compare_modes(_ranked(), transit, 2))
-    assert "CHF" in text.split("|")[0]  # the car costs are shown
+    assert "Parking costs: CHF" in text.split("|")[0]  # the car costs are shown, named as parking costs
     assert text.endswith("**Public transport:** 22 min")  # public transport: only the time
 
 
@@ -285,6 +285,36 @@ def test_leave_now_resets_the_departure(offline_app: AppTest) -> None:
     assert at.session_state["departure_date"] >= backend.now().date()
 
 
+def test_app_switch_to_an_arrival_time(offline_app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = []
+
+    def fake(origin, destination, when, arrive_by=False):
+        asked.append(arrive_by)
+        return {"duration_min": 15, "transfers": 0, "departure": when - timedelta(minutes=20),
+                "arrival": when - timedelta(minutes=5), "sections": []}
+
+    monkeypatch.setattr(transit_api, "get_transit_options", fake)
+    at = offline_app.run()
+    assert at.session_state["time_mode"] == "departure"
+    assert at.time_input(key="departure_clock").label == "Departure"
+    at.segmented_control(key="time_mode").set_value("arrival").run()
+    assert not at.exception
+    assert at.time_input(key="departure_clock").label == "Arrival"
+    assert asked[-1] is True
+    # The car parks are forecast for the moment you park: the walk before the wanted arrival.
+    arrival = datetime.combine(at.session_state["departure_date"], at.session_state["departure_clock"],
+                               tzinfo=backend.TZ)
+    best = at.session_state["ranking"].iloc[0]
+    assert best["arrival_time"] == arrival - timedelta(minutes=int(best["walk_min"]))
+    page = _text(at.main)
+    assert page.count("Leave at") == 2  # in the car card and in the public transport card
+    assert "15 min ride + 5 min buffer" in page
+    # "Leave now" is a departure time, so the switch goes back.
+    at.button(key="departure_now").click().run()
+    assert at.session_state["time_mode"] == "departure"
+    assert at.time_input(key="departure_clock").label == "Departure"
+
+
 def test_app_priority_control_changes_the_ranking(offline_app: AppTest) -> None:
     at = offline_app.run()
     assert at.session_state["priority"] == "balanced"
@@ -348,7 +378,7 @@ def test_app_mode_cards_without_transit(offline_app: AppTest) -> None:
 def test_app_mode_cards_highlight_the_winner(offline_app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = []
 
-    def fake(origin, destination, departure):
+    def fake(origin, destination, departure, arrive_by=False):
         calls.append(departure)
         return {"duration_min": 5, "transfers": 0, "departure": departure, "arrival": departure + timedelta(minutes=5),
                 "sections": []}
@@ -505,16 +535,17 @@ def test_app_switches_to_german_and_keeps_the_inputs(offline_app: AppTest) -> No
 
 
 def test_app_shows_no_price_for_public_transport(offline_app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake(origin, destination, departure):
+    def fake(origin, destination, departure, arrive_by=False):
         return {"duration_min": 25, "transfers": 1, "departure": departure, "arrival": departure + timedelta(minutes=25),
                 "sections": []}
 
     monkeypatch.setattr(transit_api, "get_transit_options", fake)
     at = offline_app.run()
     assert not at.exception
-    page = _text(at.main)
-    assert page.count("Total cost") == 1  # the car card shows its costs, the public transport card does not
-    assert "Total cost" in _text(_blocks(at, "mode_card_car")[0])
+    # The car card shows its parking costs, the public transport card shows no price at all.
+    assert "Parking costs" in _text(_blocks(at, "mode_card_car")[0])
+    transit_card = _text(_blocks(at, "mode_card_transit")[0])
+    assert "Parking costs" not in transit_card and "CHF" not in transit_card
 
 
 # --- light and dark theme ----------------------------------------------------------------

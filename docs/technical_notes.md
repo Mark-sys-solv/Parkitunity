@@ -12,9 +12,9 @@ Top:      navigation bar (sticky: logo, city switch, links Map / Forecast / Abou
           (sun or moon), language switch DE | EN; English is the default) ·
           city hero: photo of the chosen city with a dark shade, city name, slogan ·
           search bar floating over the bottom of the hero: from · to (addresses, found via Nominatim, or
-          coordinates) · date · departure time · "Find parking" (a form: the trip is recalculated when it
-          is pressed) · "Leave now" · "Options" popover: max. price/h, parking time, max. walk, enough
-          free spaces, public transport toggle
+          coordinates) · date · departure (or arrival) time · "Find parking" (a form: the trip is
+          recalculated when it is pressed) · switch "Departure | Arrival" · "Leave now" · "Options"
+          popover: max. price/h, parking time, max. walk, enough free spaces, public transport toggle
 Overview: "<city> right now": four cards from the live data – free spaces, number of car parks,
           cheapest car park with free spaces, occupancy of all spaces (with a bar)
 Results:  map (st.pydeck_chart, 60 %) – light or dark map like the page, garages coloured by predicted
@@ -142,13 +142,19 @@ the CSV and the date.
 
 ## 7. Recommendation logic
 
-The time a user enters is the **departure time**. `build_candidates` makes one row per garage:
+The time a user enters is the **departure time**, or, with the switch on "Arrival", the time they want
+to be at the destination (`arrive_by`). `build_candidates` makes one row per garage:
 
 ```
 arrival_time    = departure + drive_min                        (different for every garage)
+                  arrival - walk_min                           (with an arrival time: park before the walk)
 free_at_arrival = predict_free(garage, arrival_time)
 walk_min        = straight line x 1.3 at 4.5 km/h, rounded up
 ```
+
+With an arrival time, public transport asks transport.opendata.ch with `isArrivalTime=1` and takes the
+connection that leaves last but still arrives in time; its time is ride + buffer until the wanted
+arrival. The comparison cards then show when to leave ("Leave at 13:42").
 
 `rank_garages` scales travel time (drive + walk), price per hour and free spots to 0–1 (min-max) and
 adds them up with the weights of the chosen priority (`PRIORITY_WEIGHTS`: Fastest / Cheapest / Most
@@ -161,14 +167,14 @@ cannot stretch the scale. Garages above the price limit are not ranked and only 
 `compare_modes` compares rank 1 of this ranking with the next public transport connection:
 
 ```
-car:     time = drive + walk             costs = 2 x km x cost per km + price per hour x length of stay
+car:     time = drive + walk             costs = price per hour x length of stay (parking only, no fuel)
 transit: time = waiting + travel time    (no price: reliable ticket prices depend on zones, Halbtax, GA, …)
 ```
 
 Only the travel time decides: the faster option is recommended. With the same time or without transit
-data nothing is recommended. **All assumptions** (speeds, weights, cost per km, …) are commented
-constants in `src/config.py` under "Recommendation: assumptions". `COST_PER_KM_CHF` (CHF 0.20) is a
-placeholder guess for fuel and wear.
+data nothing is recommended. **All assumptions** (speeds, weights, prices, …) are commented
+constants in `src/config.py` under "Recommendation: assumptions". The car costs are only the
+parking costs and are shown as "Parking costs" in the app; fuel and wear are not included.
 
 **Driving times:** with `ROUTING_API_KEY` in `.env`, OpenRouteService's matrix API returns the drives from
 the start to all garages in one request (real road network, no live traffic). Without a key, or if the
@@ -260,13 +266,13 @@ files.
 | `forecast_curve(garage_id, hours=6) -> DataFrame` | `src/ml/predict.py` | `timestamp`, `free_pred` in 15-min steps (via `predict_free`) |
 | `build_table(history, extra_horizons_min=None) -> DataFrame` | `src/ml/features.py` | One row per garage per 15 min, with target `free_in_1h` (and one column per extra horizon) |
 | `add_features(table, garages, city="zurich") -> DataFrame` | `src/ml/features.py` | Adds the features (shared by training and prediction) |
-| `build_candidates(start, ziel, departure=None, city="zurich") -> DataFrame` | `src/recommendation/candidates.py` | One row per garage: live data, travel times, price, forecast at arrival |
+| `build_candidates(start, ziel, trip_time=None, city="zurich", arrive_by=False) -> DataFrame` | `src/recommendation/candidates.py` | One row per garage: live data, travel times, price, forecast at arrival |
 | `rank_garages(candidates, priority, max_walk_min, enough_spots) -> DataFrame` | `src/recommendation/parking_score.py` | Same rows sorted, with `score` and `rank` |
 | `compare_modes(best, transit, parking_hours) -> dict` | `src/recommendation/mode_compare.py` | `{"car": {...}, "transit": {...}, "recommendation": "car" \| "transit" \| None}` (fields: `src/models.py`) |
 | `fetch_garages(city="zurich") -> list[Garage]` | `src/data/garages.py` | Garages of any city for the app (Zurich via `cities.zurich.fetch_garages`, the others via `cities.registry`) |
 | `fetch_occupancy(retries=2) -> list[dict]` | `src/data/cities/zurich.py` | Raw Zurich occupancy per garage: `garage_id`, `name`, `free_spots`, `capacity`, `timestamp` (UTC), `lat`, `lon` |
 | `load_city(city) -> DataFrame` | `src/data/cities/registry.py` | Standard table of one city (cached 60 s) |
-| `get_transit_options(origin, destination, departure_time=None) -> dict \| None` | `src/data/transit_api.py` | Best public transport connection: `duration_min`, `transfers`, `departure`, `arrival`, `sections` (cached 5 min) |
+| `get_transit_options(origin, destination, departure_time=None, arrive_by=False) -> dict \| None` | `src/data/transit_api.py` | Best public transport connection: `duration_min`, `transfers`, `departure`, `arrival`, `sections` (cached 5 min) |
 | `get_drives(origin, destinations) -> list[(km, min)]` | `src/data/routing.py` | Drives to many destinations at once (OpenRouteService with a key, otherwise estimated) |
 | `geocode(address, viewbox=None) -> (lat, lon) \| None` | `src/data/geocoding.py` | Coordinates of an address in Switzerland (Nominatim, cached, max. 1 request/s) |
 | `load_history(garage_id=None, since=None) -> DataFrame` | `src/data/database.py` | Historical occupancy from SQLite |

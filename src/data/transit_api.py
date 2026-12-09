@@ -22,18 +22,22 @@ _MAX_CONNECTIONS = 4  # the next few departures: enough to find the earliest arr
 _CONNECTIONS_CACHE = TimedCache(TRANSIT_CACHE_TTL_S)  # same question within 5 minutes: no new request
 
 
-def get_transit_options(origin, destination, departure_time: datetime | None = None) -> dict | None:
+def get_transit_options(origin, destination, departure_time: datetime | None = None,
+                        arrive_by: bool = False) -> dict | None:
     """Return the best public transport connection for a trip.
 
     "Best" means the earliest arrival among the next few connections departing
-    at or after ``departure_time``. Identical requests within
+    at or after ``departure_time``. With ``arrive_by=True`` the time is the
+    latest arrival instead, and "best" means the latest departure among the
+    connections that arrive in time. Identical requests within
     ``TRANSIT_CACHE_TTL_S`` seconds are served from an in-memory cache.
 
     Args:
         origin: Address or station name (str), (lat, lon) tuple or ``Location``.
         destination: Same as ``origin``.
-        departure_time: Earliest departure. Naive datetimes are interpreted as
-            Zurich local time. Defaults to now.
+        departure_time: Earliest departure (or latest arrival, see ``arrive_by``).
+            Naive datetimes are interpreted as Zurich local time. Defaults to now.
+        arrive_by: True if ``departure_time`` is the time the user wants to arrive.
 
     Returns:
         ``{"duration_min": float, "transfers": int, "departure": datetime,
@@ -46,23 +50,24 @@ def get_transit_options(origin, destination, departure_time: datetime | None = N
     when = _to_zurich(departure_time).replace(second=0, microsecond=0)
     origin_text, destination_text = _format_place(origin), _format_place(destination)
 
-    key = (origin_text, destination_text, when)
+    key = (origin_text, destination_text, when, arrive_by)
     cached = _CONNECTIONS_CACHE.get(key)
     if cached is not None:
         return cached
-    best = _fetch_best_connection(origin_text, destination_text, when)
+    best = _fetch_best_connection(origin_text, destination_text, when, arrive_by)
     if best is not None:  # do not remember failures, so the next call asks again
         _CONNECTIONS_CACHE.put(key, best)
     return best
 
 
-def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dict | None:
+def _fetch_best_connection(origin: str, destination: str, when: datetime, arrive_by: bool = False) -> dict | None:
     """Query the API and pick the connection with the earliest arrival.
 
     Args:
         origin: Start as the API expects it (see ``_format_place``).
         destination: Destination in the same format.
-        when: Earliest departure, Zurich time.
+        when: Earliest departure, Zurich time (or latest arrival if ``arrive_by``).
+        arrive_by: True: pick the connection that leaves last but still arrives by ``when``.
 
     Returns:
         The best connection (see ``parse_connection``), or None.
@@ -74,6 +79,9 @@ def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dic
         "time": when.strftime("%H:%M"),
         "limit": _MAX_CONNECTIONS,
     }
+    # AI citation: arrival time added with Claude Code (Anthropic) on 2026-12-09.
+    if arrive_by:
+        params["isArrivalTime"] = 1  # the API then looks for connections that arrive by this time
     data = get_json(TRANSIT_API_URL, params=params)
     if not isinstance(data, dict) or not data.get("connections"):
         logger.warning("No transit connection found from %r to %r at %s", origin, destination, when)
@@ -83,7 +91,12 @@ def _fetch_best_connection(origin: str, destination: str, when: datetime) -> dic
         connection = parse_connection(raw_connection)
         if connection is None:
             continue  # malformed, skip it
-        if best is None or connection["arrival"] < best["arrival"]:
+        if arrive_by:
+            if connection["arrival"] > when:
+                continue  # arrives too late
+            if best is None or connection["departure"] > best["departure"]:
+                best = connection  # leaves later, so less time is lost
+        elif best is None or connection["arrival"] < best["arrival"]:
             best = connection
     return best
 

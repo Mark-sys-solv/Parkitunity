@@ -68,7 +68,7 @@ GEOCODING_CACHE_TTL_S: int = 7 * 24 * 3600  # addresses rarely move – cache fo
 ROUTING_API_KEY: str = os.getenv("ROUTING_API_KEY", "")
 # Matrix API: start -> all garages in ONE request (free plan: 40 requests/minute, 500/day).
 # https://openrouteservice.org/dev/#/api-docs/v2/matrix/{profile}/post
-OPENROUTESERVICE_MATRIX_URL: str = "https://api.openrouteservice.org/v2/matrix/driving-car"
+OPENROUTESERVICE_MATRIX_URL: str = "https://api.heigit.org/openrouteservice/v2/matrix/driving-car"
 
 # --- HTTP / caching ------------------------------------------------------------
 REQUEST_TIMEOUT_S: int = 10  # seconds to wait for an answer (per attempt) before giving up
@@ -146,10 +146,7 @@ CARDS_SHOWN: int = 3  # how many garages are shown as cards
 
 ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H: float = 5.0  # used for ranking/costs if a garage has no price
 
-# Costs of the trip there AND back (times are always one way).
-# Car: 2 x km x COST_PER_KM_CHF + hourly rate x length of stay.
-# PLACEHOLDER: rough guess for fuel and wear. 0 = only the parking fee counts.
-COST_PER_KM_CHF: float = 0.20
+# Car costs = parking costs only: hourly rate x length of stay (no fuel costs).
 DEFAULT_PARKING_HOURS: float = 2.0  # assumed length of stay
 PARKING_HOURS_RANGE: tuple[float, float, float] = (0.5, 8.0, 0.5)  # slider: min, max, step
 

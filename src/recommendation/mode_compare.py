@@ -1,10 +1,12 @@
 """Compare driving + parking with public transport for one trip.
 
-AI use: written with Claude (Anthropic).
+AI use: written with the help of Claude Opus 5.5 (Anthropic).
 
 - Car: rank 1 of the ranking; time = drive + walk,
-  costs = 2 x drive_km x costs per km + hourly rate x length of stay.
+  costs = parking costs only: hourly rate x length of stay (no fuel costs).
 - Public transport: the next connection; time = waiting + travel time.
+  With an arrival time, the connection that leaves last and still arrives in
+  time; time = travel time + buffer until the wanted arrival.
   There is no ticket price: a good estimate would depend on zones, Halbtax, GA, …
 - Decision: only the travel time counts, the faster option is recommended.
 
@@ -31,8 +33,8 @@ def car_option(best: dict | None, parking_hours: float) -> CarOption:
         parking_hours: Length of stay in hours.
 
     Returns:
-        The car option: travel time one way (drive + walk) and costs there and
-        back (km costs + parking fee). A garage without a known price is counted
+        The car option: travel time one way (drive + walk) and the parking costs
+        (hourly rate x length of stay). A garage without a known price is counted
         with ``ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H``.
     """
     if best is None:
@@ -40,7 +42,7 @@ def car_option(best: dict | None, parking_hours: float) -> CarOption:
     rate = best["price_per_hour"]
     if pd.isna(rate):
         rate = config.ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H
-    cost = 2 * best["drive_km"] * config.COST_PER_KM_CHF + rate * parking_hours
+    cost = rate * parking_hours  # only the parking fee, no fuel costs
     return {
         "available": True,
         "total_min": round(best["drive_min"] + best["walk_min"]),
@@ -49,26 +51,38 @@ def car_option(best: dict | None, parking_hours: float) -> CarOption:
     }
 
 
-def transit_option(origin: Location, destination: Location, departure: datetime) -> TransitOption:
-    """Next public transport connection departing at or after ``departure``.
+def transit_option(origin: Location, destination: Location, trip_time: datetime,
+                   arrive_by: bool = False) -> TransitOption:
+    """Next public transport connection departing at or after ``trip_time``.
+
+    With ``arrive_by=True`` it is the last connection that arrives by ``trip_time``.
 
     Args:
         origin: Start of the trip.
         destination: Destination of the trip.
-        departure: Planned departure (timezone-aware).
+        trip_time: Planned departure, or wanted arrival if ``arrive_by`` (timezone-aware).
+        arrive_by: True if ``trip_time`` is the time the user wants to arrive.
 
     Returns:
         The transit option: waiting + travel time, waiting time and transfers;
-        ``NO_TRANSIT`` if the API fails or finds no connection.
+        ``NO_TRANSIT`` if the API fails or finds no connection. With an arrival
+        time, the "waiting" is the buffer at the destination before ``trip_time``.
     """
-    connection = transit_api.get_transit_options(origin, destination, departure)
+    connection = transit_api.get_transit_options(origin, destination, trip_time, arrive_by=arrive_by)
     if connection is None:
         return NO_TRANSIT
-    # The API is asked with the time rounded down to the minute, so a departure can lie a few
-    # seconds before ``departure``: the waiting time is never negative.
-    wait = max(0.0, (connection["departure"] - departure).total_seconds() / 60)
-    # From the planned departure to the arrival (waiting included), but never less than the ride itself.
-    total = max(connection["duration_min"], (connection["arrival"] - departure).total_seconds() / 60)
+    if arrive_by:
+        # AI citation: arrival time added with Claude Code (Anthropic) on 2026-12-09.
+        # The waiting happens at the end: from the arrival of the connection to the wanted arrival.
+        wait = max(0.0, (trip_time - connection["arrival"]).total_seconds() / 60)
+        # From the departure of the connection to the wanted arrival, but never less than the ride itself.
+        total = max(connection["duration_min"], (trip_time - connection["departure"]).total_seconds() / 60)
+    else:
+        # The API is asked with the time rounded down to the minute, so a departure can lie a few
+        # seconds before ``trip_time``: the waiting time is never negative.
+        wait = max(0.0, (connection["departure"] - trip_time).total_seconds() / 60)
+        # From the planned departure to the arrival (waiting included), but never less than the ride itself.
+        total = max(connection["duration_min"], (connection["arrival"] - trip_time).total_seconds() / 60)
     return {
         "available": True,
         "total_min": round(total),

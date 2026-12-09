@@ -16,7 +16,15 @@ from src.recommendation.mode_compare import (
     transit_option,
 )
 from src.ui.backend import TZ
-from src.ui.mode_cards import car_time_text, footnote, savings_items, short_place, transfers_text, transit_time_text
+from src.ui.mode_cards import (
+    car_time_text,
+    footnote,
+    leave_text,
+    savings_items,
+    short_place,
+    transfers_text,
+    transit_time_text,
+)
 
 DEPARTURE = datetime(2026, 11, 24, 14, 0, tzinfo=TZ)
 DEST = Location(47.3697, 8.5391, "Paradeplatz")
@@ -38,23 +46,21 @@ def _transit(minutes: int) -> TransitOption:
 # --- options -----------------------------------------------------------------------
 
 
-def test_car_time_and_costs(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(config, "COST_PER_KM_CHF", 0.5)
+def test_car_time_and_costs() -> None:
     car = car_option(BEST, parking_hours=3)
     assert car["total_min"] == 19  # 15.4 + 4
-    assert car["cost_chf"] == 2 * 5.0 * 0.5 + 4.0 * 3  # km there and back + parking
+    assert car["cost_chf"] == 4.0 * 3  # only parking: hourly rate x hours, no km costs
     assert car["garage"] is BEST
 
 
-def test_car_unknown_price_and_no_garage(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(config, "COST_PER_KM_CHF", 0)
+def test_car_unknown_price_and_no_garage() -> None:
     unknown = car_option({**BEST, "price_per_hour": float("nan")}, 2)
     assert unknown["cost_chf"] == 2 * config.ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H
     assert car_option(None, 2)["available"] is False
 
 
 def test_transit_time_includes_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
-    def fake(origin, destination, departure):
+    def fake(origin, destination, departure, arrive_by=False):
         start = departure + timedelta(minutes=10)
         return {"duration_min": 12, "transfers": 1, "departure": start, "arrival": start + timedelta(minutes=12), "sections": []}
 
@@ -62,6 +68,21 @@ def test_transit_time_includes_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     option = transit_option(ORIGIN, DEST, DEPARTURE)
     assert (option["wait_min"], option["total_min"], option["transfers"]) == (10, 22, 1)
     assert "cost_chf" not in option  # the app has no ticket prices
+
+
+def test_transit_time_with_arrival_time_includes_the_buffer(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = []
+
+    def fake(origin, destination, when, arrive_by=False):
+        asked.append(arrive_by)
+        # Leaves 30 minutes before the wanted arrival and arrives 8 minutes early.
+        return {"duration_min": 22, "transfers": 0, "departure": when - timedelta(minutes=30),
+                "arrival": when - timedelta(minutes=8), "sections": []}
+
+    monkeypatch.setattr(transit_api, "get_transit_options", fake)
+    option = transit_option(ORIGIN, DEST, DEPARTURE, arrive_by=True)
+    assert asked == [True]
+    assert (option["wait_min"], option["total_min"]) == (8, 30)  # 22 min ride + 8 min buffer
 
 
 def test_transit_api_down() -> None:
@@ -108,6 +129,7 @@ def test_texts(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "placeholder" not in footnote(2)  # the prices are real now (data/garage_prices.csv)
     monkeypatch.setattr(config, "ASSUMED_RATE_IF_UNKNOWN_CHF_PER_H", 6.0)
     assert "CHF 6.00/h if no price is known" in footnote(2)
+    assert "Parking costs" in footnote(2) and "there and back" not in footnote(2)
 
 
 def test_time_breakdown_texts_add_up() -> None:
@@ -118,3 +140,12 @@ def test_time_breakdown_texts_add_up() -> None:
     assert transit_time_text(transit) == "18 min ride + 4 min wait"
     assert transit_time_text(transit | {"wait_min": 0}) == "Leaves right away"
     assert "Google Maps calculates from now" in footnote(2)
+
+
+def test_texts_for_an_arrival_time() -> None:
+    transit = {"available": True, "total_min": 22, "wait_min": 4, "transfers": 1}
+    assert transit_time_text(transit, arrive_by=True) == "18 min ride + 4 min buffer"
+    assert transit_time_text(transit | {"wait_min": 0}, arrive_by=True) == "Arrives just in time"
+    assert leave_text(DEPARTURE, 22) == "Leave at 13:38"  # 22 minutes before 14:00
+    assert "buffer until your arrival time" in footnote(2, arrive_by=True)
+    assert "waiting from your departure time" in footnote(2)

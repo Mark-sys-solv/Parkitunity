@@ -1,7 +1,7 @@
 """Train the model: how many spaces will be free in 1 hour?
 
-AI use: written with Claude (Anthropic), following the group's document
-"Parkitunity; later changes are marked "AI citation" below.
+AI use: written with Claude (Anthropic); later
+changes are marked "AI citation" below.
 
 Usage:
     python -m src.ml.train                          # real data (config.DB_PATH)
@@ -10,6 +10,16 @@ Usage:
     python -m src.ml.train --long-horizons          # only the 1-hour model (faster)
     python -m src.ml.train --city basel             # the model of Basel (models/model_basel.pkl)
 
+
+1. Build the table: one row per garage per 15 minutes, target ``free_in_1h``.
+2. Split by TIME, never randomly: oldest = train, next = validation, newest = test.
+   (Rows 15 minutes apart are nearly identical - shuffling would leak the answer.)
+3. Train k-NN with several values of k and compare them on the validation set with the MAE.
+4. Report only the best k, once, on the test set - next to the baseline
+   "in 1 hour it will be the same as now".
+5. Repeat steps 2 to 4 for later arrivals (``LONG_HORIZONS_MIN``, e.g. 2, 3, 4
+   and 6 hours ahead): one extra model per horizon, chosen the same way.
+6. Save the models with joblib, so the app does not have to train.
 
 Every city with history has its own model (``--city``, default Zurich). All
 cities share one database; training takes only the garages of the chosen city.

@@ -1,6 +1,7 @@
 """Parkitunity – Streamlit entry point.
 
-AI use: TODO(team): describe AI use.
+AI use: This file was created with the help of Claude Code (Anthropic).
+AI was used to structure the user interface, integrate the individual UI components and improve the layout.
 
 Run with:  streamlit run app.py
 This file only composes the UI; logic lives in ``src/``, cached data access
@@ -72,7 +73,8 @@ if not has_live_data(city):
     st.stop()  # the rest of the page needs live data, so stop drawing here
 
 inputs = render_search(city)
-departure = inputs["departure_time"]
+trip_time = inputs["trip_time"]  # the departure, or the wanted arrival if the user chose "Arrival"
+arrive_by = inputs["arrive_by"]
 origin = inputs["origin"]
 destination = inputs["destination"]
 
@@ -125,8 +127,8 @@ else:
         origin_lon = origin.lon
     # Plain numbers and an ISO text instead of objects, so Streamlit can cache the result (backend.py).
     with list_col, st.spinner(tr("Berechne Prognosen …", "Calculating forecasts …")):
-        candidates = backend.candidates(destination.lat, destination.lon, departure.isoformat(), origin_lat, origin_lon,
-                                        city)
+        candidates = backend.candidates(destination.lat, destination.lon, trip_time.isoformat(), origin_lat, origin_lon,
+                                        city, arrive_by)
 # Garages above the price limit are not ranked; they are only shown in grey.
 too_expensive = candidates["price_per_hour"] > inputs["max_price_chf"]  # True/False for every garage
 affordable = candidates[~too_expensive]  # "~" means "not": keep the garages that are not too expensive
@@ -147,7 +149,7 @@ for garage in shown.to_dict("records"):
 comparison = None
 if inputs["show_transit"] and destination and origin:
     with list_col, st.spinner(tr("Vergleiche mit dem ÖV …", "Comparing with public transport …")):
-        transit = backend.transit(origin, destination, departure)
+        transit = backend.transit(origin, destination, trip_time, arrive_by)
     comparison = compare_modes(best, transit, inputs["parking_hours"])  # the faster option is recommended
 
 # The selected car park: blue ring on the map, blue outline in the list, shown in the forecast.
@@ -157,7 +159,7 @@ selected_id = None
 if by_id:
     ids = list(by_id)
     # Everything that changes the ranking: when one of these values changes, rank 1 is selected again.
-    context = (destination.lat, destination.lon, departure.isoformat(), inputs["max_price_chf"],
+    context = (destination.lat, destination.lon, trip_time.isoformat(), arrive_by, inputs["max_price_chf"],
                inputs["origin_query"], priority, inputs["max_walk_min"], inputs["enough_spots"])
     if st.session_state.get("_selection_context") != context or st.session_state.get("selected_garage") not in ids:
         st.session_state["selected_garage"] = best_id or ids[0]
@@ -219,8 +221,11 @@ if by_id:
             render_forecast(by_id, city)
         with compare_tab:
             if comparison:
+                arrival = None  # None: the user gave a departure time
+                if arrive_by:
+                    arrival = trip_time  # the cards then say when to leave
                 render_mode_cards(comparison, origin, destination, inputs["origin_query"], inputs["destination_query"],
-                                  inputs["parking_hours"])
+                                  inputs["parking_hours"], arrival)
                 render_mode_comparison(comparison)
             elif not inputs["show_transit"]:
                 st.info(tr("Der ÖV-Vergleich ist ausgeschaltet. Du kannst ihn oben unter „Optionen“ einschalten.",
