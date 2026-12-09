@@ -1,13 +1,14 @@
 """Search bar at the top of the page: where from, where to and when.
 
 AI use: the status line of the found places and the scroll to the results were
-added with Claude Code (Anthropic) on 2026-12-04 (marked below). TODO(team):
-describe AI use for the rest of the file.
+added with Claude Code (Anthropic) on 2026-12-04, the departure / arrival switch
+on 2026-12-09 (marked below). TODO(team): describe AI use for the rest of the file.
 
 The four trip fields are in a form (``st.form``): the page only recalculates
-when the user presses "Find parking" (or Enter). The secondary settings
-(price limit, parking time, walk, free spaces, public transport) are in an
-"Options" popover below; they apply at once.
+when the user presses "Find parking" (or Enter). Below the form, a switch says
+whether the time is the departure or the wanted arrival at the destination.
+The secondary settings (price limit, parking time, walk, free spaces, public
+transport) are in an "Options" popover next to it; both apply at once.
 """
 
 from datetime import datetime, timedelta
@@ -27,6 +28,7 @@ _URL_NAMES = {"origin_query": "from", "destination_query": "to"}
 MAX_PRICE_CHF = 8.0  # top of the price slider and its start value, so at first no garage is hidden
 SEARCH_FORM_KEY = "trip_search"
 SUBMIT_KEY = "search_submit"  # key of the "Find parking" button
+TIME_MODE_KEY = "time_mode"  # key of the switch: "departure" or "arrival"
 
 
 class TripInputs(TypedDict):
@@ -36,7 +38,8 @@ class TripInputs(TypedDict):
     destination_query: str  # text typed as destination
     origin: Location | None  # geocoded start point (None = not found / empty)
     destination: Location | None  # geocoded destination (None = not found / empty)
-    departure_time: datetime  # when the trip starts; timezone-aware, Europe/Zurich
+    trip_time: datetime  # departure, or the wanted arrival if arrive_by; timezone-aware, Europe/Zurich
+    arrive_by: bool  # True: the user chose "Arrival", so trip_time is when they want to be at the destination
     max_price_chf: float
     max_walk_min: int  # longest acceptable walk from the garage to the destination
     parking_hours: float  # length of stay
@@ -65,6 +68,11 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
             destination = _lookup("destination_query", city)
         _render_place_status(origin, destination, city)
         with st.container(horizontal=True, vertical_alignment="center", gap="small", key="search_options"):
+            # AI citation: added with Claude Code (Anthropic) on 2026-12-09.
+            # The switch is outside the form, so the label of the time field changes at once.
+            st.segmented_control(tr("Abfahrt oder Ankunft", "Departure or arrival"), ["departure", "arrival"],
+                                 key=TIME_MODE_KEY, required=True, format_func=time_mode_label,
+                                 label_visibility="collapsed")
             st.button(tr("Jetzt losfahren", "Leave now"), key="departure_now", on_click=reset_departure_time,
                       type="tertiary", icon=":material/schedule:",
                       help=tr("Abfahrt auf jetzt setzen", "Set the departure to now"))
@@ -72,7 +80,8 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
                 options = _render_options(city)
             st.caption(options_summary(options["max_price_chf"], options["parking_hours"], options["max_walk_min"]))
 
-    departure = datetime.combine(
+    # The date and time fields keep their old keys ("departure_..."), also when they mean the arrival.
+    trip_time = datetime.combine(
         st.session_state["departure_date"], st.session_state["departure_clock"], tzinfo=backend.TZ
     )
     # origin and destination were already looked up above (_lookup) and shown in the status line.
@@ -81,7 +90,8 @@ def render_search(city: str = cities.DEFAULT_CITY) -> TripInputs:
         "destination_query": st.session_state["destination_query"],
         "origin": origin,
         "destination": destination,
-        "departure_time": departure,
+        "trip_time": trip_time,
+        "arrive_by": st.session_state[TIME_MODE_KEY] == "arrival",
     }
     inputs.update(options)  # add the keys of the options (max_price_chf, max_walk_min, parking_hours, ...)
     return inputs
@@ -101,9 +111,25 @@ def _render_trip_form() -> None:
         destination_col.text_input(tr("Nach", "To"), key="destination_query", placeholder=hint,
                                    autocomplete="off")
         date_col.date_input(tr("Datum", "Date"), key="departure_date", format="DD.MM.YYYY")
-        time_col.time_input(tr("Abfahrt", "Departure"), key="departure_clock", step=timedelta(minutes=5))
+        # "Departure" or "Arrival", whatever the switch below the form says.
+        time_col.time_input(time_mode_label(st.session_state[TIME_MODE_KEY]), key="departure_clock",
+                            step=timedelta(minutes=5))
         button_col.form_submit_button(tr("Parkplatz finden", "Find parking"), key=SUBMIT_KEY, type="primary",
                                       width="stretch")
+
+
+def time_mode_label(mode: str) -> str:
+    """Text for "departure" or "arrival": on the switch and as label of the time field.
+
+    Args:
+        mode: "departure" or "arrival".
+
+    Returns:
+        The text in the chosen language.
+    """
+    if mode == "arrival":
+        return tr("Ankunft", "Arrival")
+    return tr("Abfahrt", "Departure")
 
 
 def _render_options(city: str) -> dict:
@@ -280,13 +306,17 @@ def scroll_to_results(anchor_id: str) -> None:
 
 
 def reset_departure_time() -> None:
-    """Set the departure to now, rounded up to the next 5 minutes (callback of "Leave now")."""
+    """Set the departure to now, rounded up to the next 5 minutes (callback of "Leave now").
+
+    The switch goes back to "Departure", because "Leave now" is a departure time.
+    """
     current = backend.now()
     # Add almost 5 minutes and cut off the seconds, then go back to the last multiple of 5.
     rounded = (current + timedelta(minutes=4, seconds=59)).replace(second=0, microsecond=0)
     rounded = rounded - timedelta(minutes=rounded.minute % 5)
     st.session_state["departure_date"] = rounded.date()
     st.session_state["departure_clock"] = rounded.time().replace(tzinfo=None)
+    st.session_state[TIME_MODE_KEY] = "departure"
 
 
 def init_search_state(city: str = cities.DEFAULT_CITY) -> None:
@@ -305,3 +335,5 @@ def init_search_state(city: str = cities.DEFAULT_CITY) -> None:
             st.session_state[key] = start_value(_URL_NAMES[key], value)
     if "departure_date" not in st.session_state:
         reset_departure_time()
+    if TIME_MODE_KEY not in st.session_state:
+        st.session_state[TIME_MODE_KEY] = "departure"  # at first, the time is the departure

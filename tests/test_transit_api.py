@@ -50,6 +50,17 @@ def test_query_params_and_coordinates(api_calls: list[dict]) -> None:
     assert params["from"] == "47.4111,8.5442"
     assert params["to"] == "47.3697,8.5389"
     assert (params["date"], params["time"]) == ("2026-11-20", "14:00")
+    assert "isArrivalTime" not in params  # a departure time by default
+
+
+def test_arrival_time_picks_the_last_connection_that_arrives_in_time(api_calls: list[dict]) -> None:
+    # Recorded connections: 14:02-14:24, 14:02-14:19 and 14:06-14:31 (Zurich time).
+    late = transit_api.get_transit_options("A", "B", datetime(2026, 11, 20, 14, 35), arrive_by=True)
+    assert api_calls[0]["isArrivalTime"] == 1
+    assert late["departure"] == datetime(2026, 11, 20, 13, 6, tzinfo=timezone.utc)  # 14:06 leaves last
+    early = transit_api.get_transit_options("A", "B", datetime(2026, 11, 20, 14, 20), arrive_by=True)
+    assert early["arrival"] == datetime(2026, 11, 20, 13, 19, tzinfo=timezone.utc)  # the only one by 14:20
+    assert transit_api.get_transit_options("A", "B", datetime(2026, 11, 20, 14, 10), arrive_by=True) is None
 
 
 def test_aware_departure_is_converted_to_zurich_time(api_calls: list[dict]) -> None:

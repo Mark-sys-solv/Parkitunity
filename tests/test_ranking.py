@@ -143,6 +143,14 @@ def test_candidates_columns_and_values(calls: dict) -> None:
     assert np.isnan(table["price_per_hour"].iloc[1])
 
 
+def test_with_an_arrival_time_the_forecast_is_for_parking_before_the_walk(calls: dict) -> None:
+    arrive = datetime(2026, 11, 24, 14, 0, tzinfo=timezone.utc)
+    near = build_candidates(START, ZIEL, arrive, arrive_by=True).iloc[0]
+    assert near["walk_min"] == 4
+    assert near["arrival_time"] == arrive - timedelta(minutes=4)  # park 4 min before, then walk
+    assert calls["near"] == near["arrival_time"]
+
+
 def test_without_start_there_is_no_drive_and_default_departure_is_now(calls: dict) -> None:
     table = build_candidates(None, ZIEL)
     assert (table["drive_min"] == 0).all() and (table["drive_km"] == 0).all()

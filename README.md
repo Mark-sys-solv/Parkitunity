@@ -4,7 +4,7 @@
 Team: Mark Satmer, Fabio Lymann, Loic Kofler, Hendrick, Alexandra
 
 Parkitunity is a Streamlit web app that helps drivers in Swiss cities decide **where to park** and
-**whether to drive at all**. The user enters a start, a destination and a departure time. The app loads
+**whether to drive at all**. The user enters a start, a destination and a departure or arrival time. The app loads
 the live occupancy of every car park in the city and uses a machine learning model to predict how many
 spaces will still be free when the driver arrives at each one. It ranks the car parks by travel time,
 price and expected free spaces, and compares the best car park with the next public transport
@@ -17,7 +17,8 @@ Detailed implementation notes: [docs/technical_notes.md](docs/technical_notes.md
 
 - **Choose a city:** Zurich, Basel, Geneva, St. Gallen, Winterthur (live data) and Bern (coming soon).
 - **Plan a trip:** start and destination as an address, a place name or coordinates, or set by clicking
-  the map; date and departure time, or "Leave now".
+  the map; date and departure time, or the time you want to arrive (switch "Departure | Arrival"), or
+  "Leave now".
 - **See the city right now:** free spaces, number of car parks, cheapest car park with free spaces and the
   occupancy of all spaces.
 - **Get a recommendation:** a map of all car parks, coloured by the free spaces expected at arrival, and the
@@ -57,13 +58,14 @@ Detailed implementation notes: [docs/technical_notes.md](docs/technical_notes.md
 1. **Live data:** every city has an adapter in `src/data/cities/` that downloads the current occupancy
    and cleans it into one standard table. Hourly prices come from `data/garage_prices.csv`.
 2. **ML forecast:** for every car park the arrival time is the departure plus that car park's driving
-   time. `predict_free` asks the trained models how many spaces will be free at exactly that time.
+   time (with an arrival time: the wanted arrival minus the walk from the car park). `predict_free` asks
+   the trained models how many spaces will be free at exactly that time.
 3. **Ranking:** travel time (drive + walk), price and expected free spaces are scaled to 0–1 and added up
    with the weights of the chosen priority. Car parks that are too far to walk or nearly full go to the end.
 4. **Car vs. public transport:** the best car park (drive + walk) is compared with the next connection of
    transport.opendata.ch (waiting + travel time). Only the travel time decides.
 
-All assumptions (speeds, weights, cost per km, thresholds) are commented constants in
+All assumptions (speeds, weights, prices, thresholds) are commented constants in
 [src/config.py](src/config.py).
 
 ## 3. Setup and run
@@ -238,8 +240,8 @@ tests/                    pytest tests and recorded API answers (tests/fixtures/
 - **Prices are only the first hour** on a weekday during the day; many car parks get more expensive after
   that, so long stays come out too cheap. Winterthur, Geneva and four other car parks have no price and are
   counted with an assumed CHF 5.00 per hour.
-- **Car costs** use a rough placeholder of CHF 0.20 per km for fuel and wear. Public transport has no price
-  at all, so only travel times are compared.
+- **Car costs are parking costs only** (hourly rate x length of stay); fuel and wear are not included.
+  Public transport has no price at all, so only travel times are compared.
 - **Driving times** are estimated (straight line x 1.4 at 25 km/h) unless an OpenRouteService key is set;
   neither way includes live traffic.
 - **Live data can be late or stuck:** the ParkenDD mirror lags 10–15 minutes behind the official feed;

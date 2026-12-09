@@ -208,9 +208,9 @@ def geocode(query: str, city: str = config.DEFAULT_CITY) -> Location | None:
 # @st.cache_data: Streamlit remembers the result for the same arguments (here for 60 seconds),
 # so the page does not calculate everything again after every click.
 @st.cache_data(ttl=60, show_spinner=False)
-def candidates(dest_lat: float, dest_lon: float, departure_iso: str,
+def candidates(dest_lat: float, dest_lon: float, time_iso: str,
                origin_lat: float | None = None, origin_lon: float | None = None,
-               city: str = config.DEFAULT_CITY) -> pd.DataFrame:
+               city: str = config.DEFAULT_CITY, arrive_by: bool = False) -> pd.DataFrame:
     """All garages of the city for the trip (``build_candidates``, without price limit).
 
     The arguments are plain numbers and text (not ``Location`` or ``datetime``
@@ -219,10 +219,11 @@ def candidates(dest_lat: float, dest_lon: float, departure_iso: str,
     Args:
         dest_lat: Latitude of the destination.
         dest_lon: Longitude of the destination.
-        departure_iso: Departure time as ISO text.
+        time_iso: Departure time as ISO text (the wanted arrival if ``arrive_by``).
         origin_lat: Latitude of the start (None = unknown start).
         origin_lon: Longitude of the start (None = unknown start).
         city: City key.
+        arrive_by: True if ``time_iso`` is when the user wants to be at the destination.
 
     Returns:
         The table of ``build_candidates`` (one row per garage).
@@ -230,7 +231,7 @@ def candidates(dest_lat: float, dest_lon: float, departure_iso: str,
     origin = None
     if origin_lat is not None and origin_lon is not None:
         origin = Location(origin_lat, origin_lon)
-    return build_candidates(origin, Location(dest_lat, dest_lon), datetime.fromisoformat(departure_iso), city)
+    return build_candidates(origin, Location(dest_lat, dest_lon), datetime.fromisoformat(time_iso), city, arrive_by)
 
 
 class TransitUnavailable(Exception):
@@ -238,7 +239,8 @@ class TransitUnavailable(Exception):
 
 
 @st.cache_data(ttl=config.TRANSIT_CACHE_TTL_S, show_spinner=False)
-def _transit(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float, departure_iso: str) -> TransitOption:
+def _transit(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: float, time_iso: str,
+             arrive_by: bool = False) -> TransitOption:
     """Cached request to the transit API (plain arguments, so they can be the cache key).
 
     Args:
@@ -246,7 +248,8 @@ def _transit(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: fl
         origin_lon: Longitude of the start.
         dest_lat: Latitude of the destination.
         dest_lon: Longitude of the destination.
-        departure_iso: Departure time as ISO text.
+        time_iso: Departure time as ISO text (the wanted arrival if ``arrive_by``).
+        arrive_by: True if ``time_iso`` is when the user wants to arrive.
 
     Returns:
         The transit option (see ``mode_compare.transit_option``).
@@ -255,26 +258,27 @@ def _transit(origin_lat: float, origin_lon: float, dest_lat: float, dest_lon: fl
         TransitUnavailable: If there is no connection; a raised error is not cached.
     """
     option = transit_option(
-        Location(origin_lat, origin_lon), Location(dest_lat, dest_lon), datetime.fromisoformat(departure_iso)
+        Location(origin_lat, origin_lon), Location(dest_lat, dest_lon), datetime.fromisoformat(time_iso), arrive_by
     )
     if not option["available"]:
         raise TransitUnavailable
     return option
 
 
-def transit(origin: Location, destination: Location, departure: datetime) -> TransitOption:
+def transit(origin: Location, destination: Location, trip_time: datetime, arrive_by: bool = False) -> TransitOption:
     """Next public transport connection for the trip.
 
     Args:
         origin: Start of the trip.
         destination: Destination of the trip.
-        departure: Planned departure.
+        trip_time: Planned departure (the wanted arrival if ``arrive_by``).
+        arrive_by: True if ``trip_time`` is when the user wants to arrive.
 
     Returns:
         The transit option, or ``NO_TRANSIT`` if the API fails or finds no connection.
     """
     try:
-        return _transit(origin.lat, origin.lon, destination.lat, destination.lon, departure.isoformat())
+        return _transit(origin.lat, origin.lon, destination.lat, destination.lon, trip_time.isoformat(), arrive_by)
     except TransitUnavailable:
         return NO_TRANSIT
 

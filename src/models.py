@@ -61,7 +61,7 @@ class CarOption(TypedDict):
 
     available: bool  # False: there is no garage in the ranking
     total_min: int | None  # drive + walk, one way
-    cost_chf: float | None  # km costs + parking fee, there and back
+    cost_chf: float | None  # parking costs: hourly rate x length of stay
     garage: dict | None  # the recommended garage: row 1 of the ranking
 
 

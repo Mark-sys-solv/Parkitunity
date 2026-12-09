@@ -41,7 +41,7 @@ def mode_chart_data(comparison: ModeComparison) -> pd.DataFrame:
 
 
 def comparison_text(comparison: ModeComparison) -> str:
-    """The exact numbers below the chart, e.g. "**Auto:** 16 min · CHF 12.40 | **ÖV:** 22 min".
+    """The exact numbers below the chart, e.g. "**Auto:** 16 min · Parkkosten: CHF 8.00 | **ÖV:** 22 min".
 
     Args:
         comparison: Output of ``compare_modes``.
@@ -52,7 +52,8 @@ def comparison_text(comparison: ModeComparison) -> str:
     car = comparison["car"]
     transit = comparison["transit"]
     if car["available"]:
-        car_text = f"**{tr('Auto', 'Car')}:** {car['total_min']} min · CHF {car['cost_chf']:.2f}"
+        parking = tr("Parkkosten", "Parking costs")
+        car_text = f"**{tr('Auto', 'Car')}:** {car['total_min']} min · {parking}: CHF {car['cost_chf']:.2f}"
     else:
         car_text = f"**{tr('Auto', 'Car')}:** {tr('kein Parkhaus', 'no car park')}"
     if transit["available"]:
