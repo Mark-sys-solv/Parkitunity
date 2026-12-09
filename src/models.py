@@ -1,6 +1,8 @@
 """Shared data types that the modules pass to each other.
 
-AI use: TODO(team): describe AI use.
+AI use: This file was created with the help of Claude Code (Anthropic).
+AI was used to define and structure shared data types, ensuring
+consistent data exchange between the different modules.
 
 - ``Location`` and ``Garage`` are dataclasses: small classes that only hold
   values. ``@dataclass`` writes the ``__init__`` method for us, so
