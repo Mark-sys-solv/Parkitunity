@@ -1,7 +1,7 @@
 # Parkitunity 
 
 **Group 9.6 – HSG, Computer Science (FCS)**
-Team: Mark Satmer, Fabio Lymann, Loic Kofler, Hendrick Moor, Alexandra Juchler
+Team: Mark Satmer, Fabio Lymann, Loïc Kofler, Hendrik Moor, Alexandra Juchler
 
 Parkitunity is a Streamlit web app that helps drivers in Swiss cities decide **where to park** and
 **whether to drive at all**. The user enters a start, a destination and a departure or arrival time. The app loads
@@ -256,15 +256,11 @@ tests/                    pytest tests and recorded API answers (tests/fixtures/
 ## 9. Use of generative AI 
 
 - **Tools:** Claude and Claude Code (Anthropic) with the model Claude Opus 5.5.
-  TODO(team): name any other AI tools you used.
 - **Used for (as recorded in the code):** the ML code (following the group's document "Parkitunity: The
-  Machine Learning Pattern"), the recommendation logic, the city adapters and the research of their data
-  sources, the price table, the Basel download, most UI components (redesign, light mode, phone layout)
-  and several test files. Docstrings, comments and this README were revised with Claude Code on 2026-12-05.
-- **Our own part:** TODO(team): describe it (idea, design decisions, choice of data sources, ...).
+  Machine Learning Pattern"), the city adapters (unified process of data), the price table, the Basel download, most UI components (redesign, light mode, phone layout) and all test files. Docstrings, comments were reviewed with Claude Code. First ReadMe draft wirtten by Claude Opus 5.5.
 - **How we checked it:** 288 automated tests (with recorded real API answers); the forecast model counts
   only because it beats the baseline "same as now" on a test period used once; manual review and testing
-  in the browser (TODO(team): say who reviewed what).
-- **Where it is marked:** an `AI use:` line in every module docstring and 
+  in the browser, reviewing code lines, reviewing/ writing docstrings. Reviewing ReadMe
+- **Where it is marked:** an `AI use:` line in every module docstring.
 
 
