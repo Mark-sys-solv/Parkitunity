@@ -1,6 +1,7 @@
 """Train the model: how many spaces will be free in 1 hour?
 
 AI use: written with Claude (Anthropic).
+
 Usage:
     python -m src.ml.train                          # real data (config.DB_PATH)
     python -m src.ml.train --db data/synthetic.db   # development with synthetic data
@@ -8,7 +9,7 @@ Usage:
     python -m src.ml.train --long-horizons          # only the 1-hour model (faster)
     python -m src.ml.train --city basel             # the model of Basel (models/model_basel.pkl)
 
-
+Steps:
 1. Build the table: one row per garage per 15 minutes, target ``free_in_1h``.
 2. Split by TIME, never randomly: oldest = train, next = validation, newest = test.
    (Rows 15 minutes apart are nearly identical - shuffling would leak the answer.)
@@ -62,7 +63,6 @@ BASELINE = "Baseline: same as now"
 K_VALUES = [3, 5, 10, 20, 50]  # the numbers of neighbours (k) we try
 
 # Per city: the model file, the folder of the report, the name and where the history comes from.
-# AI citation: the cities were added with Claude Code (Anthropic) on 2026-12-03.
 CITY_MODEL_PATHS = {"zurich": MODEL_PATH, "basel": BASEL_MODEL_PATH}
 CITY_DOCS_DIRS = {"zurich": DOCS_DIR / "zurich", "basel": DOCS_DIR / "basel"}
 CITY_NAMES = {"zurich": "Zurich", "basel": "Basel"}
@@ -75,7 +75,6 @@ CITY_SOURCES = {
 def make_models() -> dict:
     """The models we compare: k-NN with different numbers of neighbours (k).
 
-    AI citation: changed to k-NN only with Claude Code (Anthropic) on 2026-12-05.
 
     k-NN predicts the average of the k most similar rows of the training data.
     k is the hyperparameter: a small k follows single rows closely (risk of

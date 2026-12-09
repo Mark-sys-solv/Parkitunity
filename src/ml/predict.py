@@ -157,8 +157,6 @@ def _load_bundle(path: str, mtime: float) -> dict | None:
 def model_paths() -> dict:
     """City key -> model file, for every city that can have an ML model.
 
-    AI citation: written with Claude Code (Anthropic) on 2026-12-03. A function
-    (not a constant), so the tests can replace ``MODEL_PATH`` and ``BASEL_MODEL_PATH``.
 
     Returns:
         ``{"zurich": MODEL_PATH, "basel": BASEL_MODEL_PATH}``.
@@ -304,7 +302,7 @@ def _value_at(target: pd.Timestamp, now: pd.Timestamp, history: pd.DataFrame,
         if share <= 1:
             return free_now + share * (free_in_1h - free_now)
 
-        # Step 3: between two models. AI citation: added with Claude Code (Anthropic) on 2026-11-28.
+        # Step 3: between two models.
         # "Anchors" = (time ahead, forecast) of all models, sorted: 1 h, 2 h, 3 h, ...
         anchors = [(HORIZON, free_in_1h)]
         if later:

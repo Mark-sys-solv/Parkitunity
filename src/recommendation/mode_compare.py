@@ -72,7 +72,6 @@ def transit_option(origin: Location, destination: Location, trip_time: datetime,
     if connection is None:
         return NO_TRANSIT
     if arrive_by:
-        # AI citation: arrival time added with Claude Code (Anthropic) on 2026-12-09.
         # The waiting happens at the end: from the arrival of the connection to the wanted arrival.
         wait = max(0.0, (trip_time - connection["arrival"]).total_seconds() / 60)
         # From the departure of the connection to the wanted arrival, but never less than the ride itself.
