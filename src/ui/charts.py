@@ -1,6 +1,8 @@
 """Bar chart car vs. public transport (``st.vega_lite_chart``).
 
-AI use: TODO(team): describe AI use.
+AI use: AI use: This file was created with the help of Claude Code (Anthropic).
+AI was used to prepare the comparison data and create a bar chart
+visualising the travel times of car and public transport.
 
 ``mode_chart_data`` prepares a small pandas table (easy to test),
 ``render_mode_comparison`` shows it. Only the travel time is compared: the app

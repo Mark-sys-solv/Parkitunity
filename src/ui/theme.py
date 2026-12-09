@@ -1,7 +1,9 @@
 """Colours of the app: a dark palette and a light palette ("white mode").
 
 AI use: the light mode was written with Claude Opus 5.5 on 2026-12-03.
-TODO(team): describe AI use for the rest of the file.
+The initial version was created with the help of Claude Code
+(Anthropic) to define the colour palette and ensure consistent styling
+across the user interface.
 
 Streamlit draws its own widgets (buttons, inputs, tabs, ...) with the colours in
 ``.streamlit/config.toml`` ([theme.dark] and [theme.light]). Our own parts (CSS,

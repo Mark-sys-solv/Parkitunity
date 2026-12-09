@@ -1,8 +1,12 @@
 """Footer at the bottom of the page: logo, what Parkitunity does, and the data sources.
 
 AI use: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03;
-``ml_text`` written with Claude Code on 2026-12-03 (marked below). TODO(team): describe
-AI use for the first version of the file.
+``ml_text`` written with Claude Code on 2026-12-03 (marked below). AI use: The initial version was created with the help of Claude Code
+(Anthropic) to structure and design the footer, including the logo,
+project description and data sources.
+HTML replaced by Streamlit elements with Claude Code (Anthropic) on
+2026-12-03; ``ml_text`` written with Claude Code on 2026-12-03
+(marked below).
 """
 
 import streamlit as st

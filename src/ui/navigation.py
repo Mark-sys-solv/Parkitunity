@@ -1,6 +1,8 @@
 """Google Maps route links.
 
-AI use: TODO(team): describe AI use.
+AI use: This file was created with the help of Claude Code (Anthropic).
+AI was used to implement Google Maps route links based on the
+official Maps URLs documentation, without requiring an API key.
 
 Uses the documented "Maps URLs" format, which needs no API key:
 https://developers.google.com/maps/documentation/urls/get-started#directions-action

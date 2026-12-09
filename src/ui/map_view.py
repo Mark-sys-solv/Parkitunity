@@ -2,7 +2,9 @@
 
 AI use: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03;
 ``make_pick_grid`` written with Claude Opus 5.5 on 2026-12-02 (marked below).
-TODO(team): describe AI use for the first version of the file.
+The initial version was created with the help of Claude Code
+(Anthropic) to develop the interactive map and visualise car park
+locations, parking availability, start point and destination.
 
 The map draws coloured dots (one per row of a DataFrame):
 - pointing at a dot shows its name (tooltip); clicking a garage selects it,

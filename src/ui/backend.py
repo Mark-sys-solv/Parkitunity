@@ -1,6 +1,7 @@
 """UI data layer: cached backend calls.
 
-AI use: TODO(team): describe AI use.
+AI use: This file was created with the help of Claude Code (Anthropic).
+AI was used to integrate API and model calls into the user interface.
 
 The API and model calls of the app go through this module (only the model
 metadata for the "synthetic data" warning is read in app.py directly), so that

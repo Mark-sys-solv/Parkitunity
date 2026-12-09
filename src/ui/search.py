@@ -2,7 +2,9 @@
 
 AI use: the status line of the found places and the scroll to the results were
 added with Claude Code (Anthropic) on 2026-12-04, the departure / arrival switch
-on 2026-12-09 (marked below). TODO(team): describe AI use for the rest of the file.
+on 2026-12-09 (marked below). The initial version was created with the help of Claude Code
+(Anthropic) to develop the search form, trip input fields and
+additional user preferences.
 
 The four trip fields are in a form (``st.form``): the page only recalculates
 when the user presses "Find parking" (or Enter). Below the form, a switch says

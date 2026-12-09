@@ -1,7 +1,10 @@
 """Top of the page: navigation bar (logo, city, links, light / dark switch, language) and the city hero.
 
-AI use: HTML replaced by Streamlit elements with Claude Code (Anthropic) on 2026-12-03.
-TODO(team): describe AI use for the first version of the file.
+AI use: The initial version was created with the help of Claude Code
+(Anthropic) to design and structure the navigation bar and city hero,
+including city selection, language options and theme switching.
+HTML replaced by Streamlit elements with Claude Code (Anthropic)
+on 2026-12-03.
 
 The links jump to the section titles further down the page (``st.header(anchor=...)``), so
 they need no extra pages and no JavaScript. The hero shows a photo of the chosen city
